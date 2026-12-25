@@ -1331,9 +1331,18 @@
       const m = new THREE.SkinnedMesh(a.geometry, skinMat("fur", { gloss: J.gloss || 0.12, len: look[1] || 1.6, toned: true, pet: 1, map: a.map, dye: dye }));
       m.frustumCulled = false;
       m.bind(new THREE.Skeleton(bones, rest), new THREE.Matrix4());
-      own.add(m); parts.skin = m;
+      return furReady(m, dye ? 1 : 0).then(() => { own.add(m); parts.skin = m; });
     }).catch((e) => { parts.fail = true; console.error("[critters] ใช้โมเดลสัตว์ " + spec.id + " ไม่ได้: " + e.message); });
     return parts;
+  }
+  const furs = {};
+  function furReady(m, k) {
+    return furs[k] || (furs[k] = window.KUJU_WARM(renderer, () => {
+      const s = new THREE.Scene();
+      s.add(m);
+      renderer.render(s, camera);
+      s.remove(m);
+    }));
   }
   function buildModel(spec, variant) {
     return buildPet(spec, variant);
@@ -3290,14 +3299,17 @@
   });
 
   if (!REDUCED_MOTION) {
-    setTimeout(() => {
+    const since = performance.now(), begin = () => {
+      const root = document.documentElement.classList;
+      if (!root.contains("live") && !root.contains("flat") && performance.now() - since < 9000) return void setTimeout(begin, 150);
       spawnAssorted(stage() && W > 900 ? randInt(5, 6) : randInt(3, 4));
       readPerches();
       const boards = shuffled(perches.filter((p) => p.kind === "top")), tree = perches.filter((p) => p.kind === "tree");
       const able = critters.filter((c) => c.spec.gait !== "float");
       if (boards[0] && able[0]) settle(able[0], boards[0], boards[0].len * rand(0.35, 0.65));
       if (tree.length && able[1]) { const t = pickOne(tree); settle(able[1], t, rand(t.start, t.reach)); }
-    }, 700);
+    };
+    setTimeout(begin, 700);
   }
 
   window.KUJU_CRITTERS = {

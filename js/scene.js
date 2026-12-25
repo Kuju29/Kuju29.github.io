@@ -724,7 +724,7 @@
     c.lookAt(at);
     c.updateMatrixWorld();
     U.uShadowM.value.multiplyMatrices(c.projectionMatrix, c.matrixWorldInverse);
-    const hidden = scene.children.filter((o) => !solid.includes(o));
+    const hidden = scene.children.filter((o) => o.visible && !solid.includes(o));
     hidden.forEach((o) => (o.visible = false));
     renderer.setRenderTarget(t);
     renderer.clear();
@@ -732,6 +732,7 @@
     renderer.setRenderTarget(null);
     hidden.forEach((o) => (o.visible = true));
     U.uShadow.value = t.depthTexture;
+    return t;
   }
 
   const items = [];
@@ -1643,7 +1644,7 @@
   }
 
   async function start() {
-    const t0 = performance.now();
+    const t0 = performance.now(), rest = () => new Promise((go) => setTimeout(go));
     const wrap = { wrapS: T.RepeatWrapping, wrapT: T.RepeatWrapping };
     const srgb = { encoding: T.sRGBEncoding };
     const [geo, blossom, needles, circuit, wood, logo, bark, barkn, stone, tile] = await Promise.all([
@@ -1651,6 +1652,7 @@
       texture(pack.tex.wood, Object.assign({}, wrap, srgb)), texture(pack.tex.logo, srgb),
       texture(pack.tex.bark, wrap), texture(pack.tex.barkn, wrap), texture(pack.tex.stone, wrap), texture(pack.tex.tile, wrap)
     ]);
+    await rest();
     const P = pack.meta.pts;
     U.uLamps.value = P.lamps.concat(P.eaves.slice(0, 2), [[0, -90, 0], [0, -90, 0], [0, -90, 0], [0, -90, 0]]).map((p) => V3(p[0], p[1], p[2]));
     const path = (l) => l.map((q) => ({ p: V3(q[0], q[1], q[2]), r: q[3] }));
@@ -1665,22 +1667,28 @@
     const cards = buildFoliage({ blossom, needles });
     buildSigns(geo);
     mirror = buildGround();
-    bakeShadow();
+    await rest();
     canopy = cards;
     buildPetals(cards);
     buildFireflies();
+    await rest();
     buildEnv();
     buildItems(geo, { wood, logo });
     buildPost();
     resize();
     listen();
     pack.bin = pack.tex = null;
-    for (let i = 0; i < 2; i++) frame(0.001);
+    const built = performance.now();
+    await rest();
+    await window.KUJU_WARM(renderer, () => { bakeShadow().dispose(); frame(0.001); });
+    const warm = performance.now();
+    bakeShadow();
+    for (let i = 0; i < 2; i++) { frame(0.001); await rest(); }
     root.classList.add("live");
     running = true;
     last = performance.now();
     requestAnimationFrame(loop);
-    console.info("[KUJU] 3D ready in " + Math.round(performance.now() - t0) + " ms");
+    console.info("[KUJU] 3D ready in " + Math.round(performance.now() - t0) + " ms (build " + Math.round(built - t0) + ", shaders " + Math.round(warm - built) + ", first frames " + Math.round(performance.now() - warm) + ")");
     addPaint();
     window.KUJU_SCENE = { plate: () => { lens.k = 1; lens.x = 160; lens.y = 180; lens.unit = view.f / 11; items.forEach((o) => (o.hold.visible = false)); items.length = 0; if (knots) knots.visible = false; for (const k in signs) signs[k].visible = false; U.uSignA.value.w = U.uSignB.value.w = 0; petals.visible = burst.visible = false; U.uEnergy.value = 0; scene.children.forEach((o) => { if (o.isPoints) o.visible = false; }); post.final.uniforms.uScrim.value.set(-9, -9, 0.1, 0.1); aimRest(); drawAll(); }, items, mouse, frame, want, look, resetView, stop: () => (running = false), size: resize, set: (k, v) => { if (k === "day") { day = dayGoal = v; } else U[k].value = v; if (k === "uPaint") paintGoal = v; } };
   }
