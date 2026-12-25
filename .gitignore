@@ -1,0 +1,7 @@
+*.glb
+*.zip
+*.log
+.env*
+NOTES.md
+*outputs/
+*.bat

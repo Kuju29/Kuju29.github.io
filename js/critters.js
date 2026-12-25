@@ -1,0 +1,3321 @@
+(function () {
+  "use strict";
+
+  const TILT = 0.40;
+  const SIN_TILT = Math.sin(TILT);
+  const COS_TILT = Math.cos(TILT);
+  const SIZE = Math.min(screen.width, screen.height) < 620 ? 1.02 : 1.14;
+  const PROP_SIZE = Math.min(screen.width, screen.height) < 620 ? 0.98 : 1.28;
+  const MAX_CRITTERS = 40;
+  const MAX_PROPS = 14;
+  const AVOID_MIN_WIDTH = 760;
+
+  const MOOD_DECAY = 0.38;
+  const MOOD_PET = 4.2;
+  const MOOD_EAT = 3.4;
+  const MOOD_PLAY = 2.4;
+  const MOOD_NUZZLE = 2.0;
+  const FED_TIME = 16;
+  const OBSTACLE_SELECTOR = ".section, .topbar, #critter-dock";
+  const CHEWABLE_SELECTOR = ".section";
+  const REDUCED_MOTION = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+
+  const SPECIES = [
+    {
+      id: "cat", name: { en: "Cat", th: "แมว" },
+      scale: 1.00, gait: "walk",
+      color: { main: 0xf0b878, belly: 0xfff1de, inner: 0xffb3c6, nose: 0xff8fa3, dark: 0x8a5a33 },
+      body: { w: 15, h: 13, d: 20 }, head: { r: 14, y: 25, z: -8 },
+      snout: { r: 6.5, z: -11, y: -3 },
+      ears: { type: "triangle", size: 7, spread: 8, tilt: 0.15 },
+      eyes: { r: 2.6, spread: 6, y: 2, z: -12 },
+      legs: { count: 4, len: 9, r: 2.6, spread: 7, front: 6, back: -7 },
+      tail: { type: "long", len: 22, r: 1.8, curl: 0.9 },
+      extras: ["whiskers"],
+      trait: { speed: 78, curiosity: 0.7, energy: 0.6, naughty: 0.8 },
+      variants: [
+        { id: "ginger" },
+        { id: "grey", color: { main: 0x9aa2ad, belly: 0xe8ecf1, dark: 0x5d646d } },
+        { id: "black", color: { main: 0x3b3742, belly: 0x5a545f, dark: 0x201d25 } },
+        { id: "white", color: { main: 0xfaf7f2, belly: 0xffffff, dark: 0xd8d2c8 } },
+        { id: "siamese", color: { main: 0xe8dccb, belly: 0xfff8ec, dark: 0x5a4436 } },
+        { id: "pink", color: { main: 0xf7c2d4, belly: 0xfff0f5, dark: 0xc2778f } }
+      ]
+    },
+    {
+      id: "shiba", name: { en: "Shiba", th: "ชิบะ" },
+      scale: 1.05, gait: "walk",
+      color: { main: 0xdb9b56, belly: 0xfff4e3, inner: 0xffc2ce, nose: 0x3a2b23, dark: 0x8a5a2b },
+      body: { w: 16, h: 14, d: 21 }, head: { r: 14.5, y: 26, z: -8 },
+      snout: { r: 7, z: -12, y: -3.5 },
+      ears: { type: "triangle", size: 7.5, spread: 8.5, tilt: 0.1 },
+      eyes: { r: 2.6, spread: 6.2, y: 2, z: -12.5 },
+      legs: { count: 4, len: 9.5, r: 3, spread: 7.5, front: 6.5, back: -7 },
+      tail: { type: "curl", len: 12, r: 4.2 },
+      extras: ["browSpots"],
+      trait: { speed: 88, curiosity: 1.0, energy: 0.85, naughty: 0.7 },
+      variants: [
+        { id: "red" },
+        { id: "cream", color: { main: 0xf0dcc0, dark: 0xc0a887 } },
+        { id: "black-tan", color: { main: 0x413a3a, belly: 0xe8d5bb, dark: 0x2a2525 } },
+        { id: "sesame", color: { main: 0xb5814c, dark: 0x6b4526 } }
+      ]
+    },
+    {
+      id: "corgi", name: { en: "Corgi", th: "คอร์กี้" },
+      scale: 1.0, gait: "waddle",
+      color: { main: 0xe0a25c, belly: 0xfffaf2, inner: 0xffc2ce, nose: 0x3a2b23, dark: 0x9c6a30 },
+      body: { w: 16, h: 12, d: 24 }, head: { r: 14, y: 20, z: -9 },
+      snout: { r: 6.5, z: -12, y: -3 },
+      ears: { type: "triangle", size: 9, spread: 9, tilt: 0.05 },
+      eyes: { r: 2.6, spread: 6, y: 2, z: -12 },
+      legs: { count: 4, len: 5, r: 3.2, spread: 8, front: 8, back: -8 },
+      tail: { type: "puff", len: 6, r: 5 },
+      extras: ["bellyPatch"],
+      trait: { speed: 74, curiosity: 1.0, energy: 0.9, naughty: 0.85 },
+      variants: [
+        { id: "red" },
+        { id: "sable", color: { main: 0xa87748, dark: 0x6d4a28 } },
+        { id: "tri", color: { main: 0x3b3630, belly: 0xfffaf2, dark: 0xb5814c } }
+      ]
+    },
+    {
+      id: "rabbit", name: { en: "Rabbit", th: "กระต่าย" },
+      scale: 0.95, gait: "hop",
+      color: { main: 0xfdfbf7, belly: 0xffffff, inner: 0xffb0c4, nose: 0xff8fa3, dark: 0xd8cfc4 },
+      body: { w: 13, h: 13, d: 16 }, head: { r: 12.5, y: 22, z: -7 },
+      snout: { r: 5.5, z: -9.5, y: -3 },
+      ears: { type: "long", size: 16, spread: 5, tilt: 0.12 },
+      eyes: { r: 2.6, spread: 5.6, y: 2, z: -10.5 },
+      legs: { count: 4, len: 6, r: 2.8, spread: 6.5, front: 5, back: -6 },
+      tail: { type: "puff", len: 4, r: 4.5 },
+      extras: ["whiskers"],
+      trait: { speed: 96, curiosity: -0.6, energy: 1.0, naughty: 0.5 },
+      variants: [
+        { id: "white" },
+        { id: "brown", color: { main: 0xb08968, belly: 0xf0e2d0, dark: 0x7a5a3d } },
+        { id: "grey", color: { main: 0xb8bcc4, belly: 0xeef0f4, dark: 0x7d828b } },
+        { id: "black", color: { main: 0x45414c, belly: 0x6b6572, dark: 0x2a2730 } },
+        { id: "mint", color: { main: 0xd6f0e2, belly: 0xf2fff8, dark: 0x8fc4aa } }
+      ]
+    },
+    {
+      id: "hamster", name: { en: "Hamster", th: "แฮมสเตอร์" },
+      scale: 0.8, gait: "scurry",
+      color: { main: 0xe8b96b, belly: 0xfff6e4, inner: 0xffb0c4, nose: 0xff8fa3, dark: 0xc2924a },
+      body: { w: 14, h: 13, d: 15 }, head: { r: 12, y: 19, z: -6 },
+      snout: { r: 5.5, z: -9, y: -3 },
+      ears: { type: "round", size: 4.5, spread: 8, tilt: 0.3 },
+      eyes: { r: 2.6, spread: 5.4, y: 1.5, z: -10 },
+      legs: { count: 4, len: 4, r: 2.4, spread: 6, front: 5, back: -5 },
+      tail: { type: "puff", len: 3, r: 2.6 },
+      extras: ["cheeks", "whiskers", "bellyPatch"],
+      trait: { speed: 110, curiosity: -0.4, energy: 1.0, naughty: 0.9 },
+      variants: [
+        { id: "golden" },
+        { id: "white", color: { main: 0xfaf6ee, dark: 0xd0c8b8 } },
+        { id: "grey", color: { main: 0xb0b6bd, dark: 0x7b8189 } }
+      ]
+    },
+    {
+      id: "pig", name: { en: "Piglet", th: "หมูน้อย" },
+      scale: 0.95, gait: "walk",
+      color: { main: 0xf5a8b8, belly: 0xffd3dc, inner: 0xe8778d, nose: 0xe8778d, dark: 0xd97e91 },
+      body: { w: 16, h: 13, d: 19 }, head: { r: 13, y: 21, z: -7 },
+      snout: { r: 6, z: -11, y: -2, flat: true },
+      ears: { type: "flop", size: 7, spread: 8, tilt: 0.5 },
+      eyes: { r: 2.4, spread: 5.8, y: 2.5, z: -11 },
+      legs: { count: 4, len: 6, r: 2.8, spread: 7, front: 6, back: -6.5 },
+      tail: { type: "spring", len: 8, r: 3 },
+      extras: ["snoutHoles"],
+      trait: { speed: 62, curiosity: 0.6, energy: 0.6, naughty: 0.7 },
+      variants: [
+        { id: "pink" },
+        { id: "spotted", color: { main: 0xe8c4b8, dark: 0x8a6b60 } },
+        { id: "black", color: { main: 0x6b626b, belly: 0x8f858f, dark: 0x453f45 } }
+      ]
+    },
+
+    {
+      id: "redpanda", name: { en: "Red Panda", th: "แพนด้าแดง" },
+      scale: 1.0, gait: "walk",
+      color: { main: 0xc75b39, belly: 0x3c2822, inner: 0xfff2e4, nose: 0x2b1c16, dark: 0xfff2e4 },
+      body: { w: 16, h: 14, d: 20 }, head: { r: 15, y: 24, z: -8 },
+      snout: { r: 7, z: -12, y: -3.5 },
+      ears: { type: "round", size: 6, spread: 11, tilt: 0.3 },
+      eyes: { r: 2.7, spread: 6.4, y: 2, z: -13 },
+      legs: { count: 4, len: 7.5, r: 3, spread: 7.5, front: 6, back: -7 },
+      tail: { type: "bushy", len: 24, r: 5, curl: 0.35 },
+      extras: ["faceMask", "tailRings"],
+      trait: { speed: 66, curiosity: 0.5, energy: 0.5, naughty: 0.6 }
+    },
+    {
+      id: "panda", name: { en: "Panda", th: "แพนด้า" },
+      scale: 1.1, gait: "walk",
+      color: { main: 0xfbfbfb, belly: 0xffffff, inner: 0x2a2a2e, nose: 0x2a2a2e, dark: 0x2a2a2e },
+      body: { w: 18, h: 16, d: 20 }, head: { r: 16, y: 26, z: -7 },
+      snout: { r: 7.5, z: -13, y: -4 },
+      ears: { type: "round", size: 6.5, spread: 12, tilt: 0.25, color: 0x2a2a2e },
+      eyes: { r: 2.8, spread: 7, y: 2, z: -14 },
+      legs: { count: 4, len: 7, r: 3.6, spread: 8, front: 6.5, back: -7.5, color: 0x2a2a2e },
+      tail: { type: "puff", len: 4, r: 3.5 },
+      extras: ["eyePatches"],
+      trait: { speed: 48, curiosity: 0.2, energy: 0.3, naughty: 0.4 }
+    },
+    {
+      id: "fox", name: { en: "Fox", th: "จิ้งจอก" },
+      scale: 1.0, gait: "walk",
+      color: { main: 0xe8813c, belly: 0xfff3e2, inner: 0x3a2620, nose: 0x2b1c16, dark: 0x3a2620 },
+      body: { w: 14, h: 12, d: 21 }, head: { r: 13.5, y: 24, z: -8 },
+      snout: { r: 6, z: -13, y: -4, taper: true },
+      ears: { type: "triangle", size: 10, spread: 8, tilt: 0.08 },
+      eyes: { r: 2.5, spread: 6, y: 2, z: -12 },
+      legs: { count: 4, len: 9.5, r: 2.6, spread: 7, front: 6.5, back: -7.5, color: 0x3a2620 },
+      tail: { type: "bushy", len: 26, r: 5.5, curl: 0.5, tipColor: 0xfff3e2 },
+      extras: ["whiskers"],
+      trait: { speed: 92, curiosity: 0.8, energy: 0.85, naughty: 0.95 },
+      variants: [
+        { id: "red" },
+        { id: "arctic", color: { main: 0xf4f6fa, belly: 0xffffff, dark: 0xbcc4d0 } },
+        { id: "fennec", color: { main: 0xecd6ae, belly: 0xfff8ea, dark: 0xb59a72 } }
+      ]
+    },
+    {
+      id: "bear", name: { en: "Bear", th: "หมี" },
+      scale: 1.12, gait: "walk",
+      color: { main: 0xa2703f, belly: 0xd9b382, inner: 0xd9a98a, nose: 0x3a2b23, dark: 0x6f4a26 },
+      body: { w: 18, h: 16, d: 21 }, head: { r: 15.5, y: 26, z: -7 },
+      snout: { r: 8, z: -12.5, y: -4 },
+      ears: { type: "round", size: 6, spread: 11, tilt: 0.25 },
+      eyes: { r: 2.6, spread: 6.6, y: 2.5, z: -13.5 },
+      legs: { count: 4, len: 7, r: 3.6, spread: 8, front: 6.5, back: -7.5 },
+      tail: { type: "puff", len: 4, r: 3 },
+      extras: ["bellyPatch"],
+      trait: { speed: 54, curiosity: 0.3, energy: 0.4, naughty: 0.6 },
+      variants: [
+        { id: "brown" },
+        { id: "polar", color: { main: 0xf6f8fb, belly: 0xffffff, dark: 0xc4ccd8 } },
+        { id: "black", color: { main: 0x4a4249, belly: 0x6d636b, dark: 0x2e292e } }
+      ]
+    },
+    {
+      id: "deer", name: { en: "Fawn", th: "กวางน้อย" },
+      scale: 1.05, gait: "walk",
+      color: { main: 0xc79463, belly: 0xfff2df, inner: 0xffc2ce, nose: 0x3a2b23, dark: 0x8a6236 },
+      body: { w: 14, h: 13, d: 20 }, head: { r: 12.5, y: 30, z: -9 },
+      snout: { r: 6, z: -11, y: -3.5, taper: true },
+      ears: { type: "leaf", size: 8, spread: 10, tilt: 0.7 },
+      eyes: { r: 2.6, spread: 5.8, y: 2, z: -11 },
+      legs: { count: 4, len: 14, r: 2.1, spread: 6.5, front: 6, back: -7 },
+      tail: { type: "puff", len: 4, r: 3.2 },
+      extras: ["antlers", "spots", "neck"],
+      trait: { speed: 90, curiosity: -0.7, energy: 0.8, naughty: 0.3 }
+    },
+    {
+      id: "capybara", name: { en: "Capybara", th: "คาปิบารา" },
+      scale: 1.15, gait: "walk",
+      color: { main: 0xa8784c, belly: 0xc9a077, inner: 0x6b482a, nose: 0x3a2b23, dark: 0x7a5433 },
+      body: { w: 17, h: 14, d: 24 }, head: { r: 12, y: 21, z: -13, boxy: true },
+      snout: { r: 6.5, z: -10, y: -2.5, flat: true },
+      ears: { type: "round", size: 4, spread: 8.5, tilt: 0.35 },
+      eyes: { r: 2.4, spread: 5.8, y: 3, z: -10.5 },
+      legs: { count: 4, len: 6.5, r: 3.2, spread: 7.5, front: 8, back: -8 },
+      tail: { type: "none" },
+      extras: ["chill"],
+      trait: { speed: 38, curiosity: 0.1, energy: 0.15, naughty: 0.1 }
+    },
+    {
+      id: "hedgehog", name: { en: "Hedgehog", th: "เม่นแคระ" },
+      scale: 0.85, gait: "scurry",
+      color: { main: 0xd8b98e, belly: 0xfff2df, inner: 0xffb0c4, nose: 0x3a2b23, dark: 0x6b5946 },
+      body: { w: 15, h: 12, d: 17 }, head: { r: 10, y: 14, z: -13 },
+      snout: { r: 5, z: -8, y: -2.5, taper: true },
+      ears: { type: "round", size: 3.2, spread: 6, tilt: 0.3 },
+      eyes: { r: 2.2, spread: 4.6, y: 1.5, z: -8 },
+      legs: { count: 4, len: 4, r: 2.2, spread: 6.5, front: 5, back: -5.5 },
+      tail: { type: "none" },
+      extras: ["spikes", "whiskers"],
+      trait: { speed: 70, curiosity: -0.5, energy: 0.7, naughty: 0.4 },
+      variants: [
+        { id: "tan" },
+        { id: "salt", color: { main: 0xe4e0d8, dark: 0x8a857c } },
+        { id: "cinnamon", color: { main: 0xd39a6a, dark: 0x7a5030 } }
+      ]
+    },
+    {
+      id: "squirrel", name: { en: "Squirrel", th: "กระรอก" },
+      scale: 0.9, gait: "scurry",
+      color: { main: 0xb5825a, belly: 0xfff0dd, inner: 0xffb0c4, nose: 0x3a2b23, dark: 0x7d5636 },
+      body: { w: 12, h: 13, d: 15 }, head: { r: 11, y: 21, z: -6 },
+      snout: { r: 5, z: -8.5, y: -3, taper: true },
+      ears: { type: "leaf", size: 5.5, spread: 6.5, tilt: 0.2 },
+      eyes: { r: 2.5, spread: 5.2, y: 2, z: -9.5 },
+      legs: { count: 4, len: 5, r: 2.2, spread: 6, front: 5, back: -5.5 },
+      tail: { type: "plume", len: 24, r: 6 },
+      extras: ["whiskers", "bellyPatch"],
+      trait: { speed: 108, curiosity: 0.4, energy: 1.0, naughty: 1.0 },
+      variants: [
+        { id: "red" },
+        { id: "grey", color: { main: 0xa5aab2, belly: 0xf0f2f6, dark: 0x6f757e } },
+        { id: "black", color: { main: 0x4a444c, belly: 0x6e6670, dark: 0x2c282e } }
+      ]
+    },
+    {
+      id: "raccoon", name: { en: "Raccoon", th: "แรคคูน" },
+      scale: 1.0, gait: "walk",
+      color: { main: 0x9aa0a8, belly: 0xe2e6ec, inner: 0x3a3640, nose: 0x2b272e, dark: 0x3a3640 },
+      body: { w: 15, h: 13, d: 20 }, head: { r: 13, y: 22, z: -9 },
+      snout: { r: 6, z: -11, y: -3, taper: true },
+      ears: { type: "round", size: 5, spread: 9.5, tilt: 0.3 },
+      eyes: { r: 2.6, spread: 6, y: 2, z: -11.5 },
+      legs: { count: 4, len: 7, r: 2.8, spread: 7, front: 6, back: -6.5, color: 0x3a3640 },
+      tail: { type: "bushy", len: 20, r: 4.6, curl: 0.4 },
+      extras: ["eyePatches", "tailRings", "whiskers"],
+      trait: { speed: 84, curiosity: 1.0, energy: 0.9, naughty: 1.0 }
+    },
+    {
+      id: "koala", name: { en: "Koala", th: "โคอาล่า" },
+      scale: 1.0, gait: "slow",
+      color: { main: 0xa8aeb8, belly: 0xeceff4, inner: 0xf0c0cc, nose: 0x3a3640, dark: 0x767c86 },
+      body: { w: 16, h: 15, d: 18 }, head: { r: 14, y: 25, z: -6 },
+      snout: null,
+      ears: { type: "fluff", size: 8, spread: 13, tilt: 0.2 },
+      eyes: { r: 2.5, spread: 6.4, y: 2, z: -12 },
+      legs: { count: 4, len: 6, r: 3.2, spread: 7.5, front: 6, back: -6.5 },
+      tail: { type: "none" },
+      extras: ["bigNose", "bellyPatch"],
+      trait: { speed: 34, curiosity: 0.2, energy: 0.15, naughty: 0.2 }
+    },
+    {
+      id: "sloth", name: { en: "Sloth", th: "สลอธ" },
+      scale: 1.0, gait: "slow",
+      color: { main: 0xa39177, belly: 0xd8cbb2, inner: 0xc4a58a, nose: 0x3a3026, dark: 0x6b5c47 },
+      body: { w: 14, h: 14, d: 17 }, head: { r: 12.5, y: 23, z: -6 },
+      snout: { r: 6, z: -10, y: -3, flat: true },
+      ears: { type: "none" },
+      eyes: { r: 2.4, spread: 5.6, y: 1, z: -11 },
+      legs: { count: 4, len: 8, r: 2.4, spread: 7, front: 6, back: -6.5 },
+      tail: { type: "none" },
+      extras: ["longArms", "slothMask", "smile"],
+      trait: { speed: 24, curiosity: 0.3, energy: 0.05, naughty: 0.15 }
+    },
+    {
+      id: "tiger", name: { en: "Tiger Cub", th: "ลูกเสือ" },
+      scale: 1.05, gait: "walk",
+      color: { main: 0xeca14a, belly: 0xfff3e0, inner: 0xffb3c6, nose: 0xd9738a, dark: 0x33291f },
+      body: { w: 16, h: 13, d: 21 }, head: { r: 14.5, y: 25, z: -8 },
+      snout: { r: 7, z: -12, y: -3 },
+      ears: { type: "round", size: 5.5, spread: 10, tilt: 0.25 },
+      eyes: { r: 2.7, spread: 6.4, y: 2, z: -13 },
+      legs: { count: 4, len: 8.5, r: 3, spread: 7.5, front: 6.5, back: -7.5 },
+      tail: { type: "long", len: 24, r: 2.2, curl: 0.7 },
+      extras: ["whiskers", "bodyStripes"],
+      trait: { speed: 86, curiosity: 0.8, energy: 0.85, naughty: 1.0 },
+      variants: [
+        { id: "orange" },
+        { id: "white", color: { main: 0xf6f7fa, belly: 0xffffff, dark: 0x39353f } }
+      ]
+    },
+
+    {
+      id: "penguin", name: { en: "Penguin", th: "เพนกวิน" },
+      scale: 0.95, gait: "waddle",
+      color: { main: 0x2f3a52, belly: 0xfdfdfd, inner: 0xf6a93b, nose: 0xf6a93b, dark: 0x1f2738 },
+      body: { w: 14, h: 19, d: 14 }, head: { r: 12.5, y: 30, z: -3 },
+      snout: null,
+      ears: { type: "none" },
+      eyes: { r: 2.6, spread: 5.4, y: 1.5, z: -10.5 },
+      legs: { count: 2, len: 4, r: 2.6, spread: 5, front: 2, back: 2, color: 0xf6a93b },
+      tail: { type: "none" },
+      extras: ["beak", "flippers", "bellyPatch"],
+      trait: { speed: 58, curiosity: 0.5, energy: 0.5, naughty: 0.5 }
+    },
+    {
+      id: "seal", name: { en: "Seal Pup", th: "ลูกแมวน้ำ" },
+      scale: 1.0, gait: "wriggle",
+      color: { main: 0xdfe4ea, belly: 0xfbfdff, inner: 0xf0b0c0, nose: 0x2e2a33, dark: 0xa8b0bb },
+      body: { w: 14, h: 12, d: 24 }, head: { r: 12, y: 15, z: -14 },
+      snout: { r: 6.5, z: -9, y: -2.5, flat: true },
+      ears: { type: "none" },
+      eyes: { r: 3, spread: 5.4, y: 2, z: -9 },
+      legs: { count: 0, len: 0, r: 0, spread: 0, front: 0, back: 0 },
+      tail: { type: "flipperTail", len: 10, r: 6 },
+      extras: ["sideFlippers", "whiskers"],
+      trait: { speed: 46, curiosity: 0.7, energy: 0.35, naughty: 0.5 },
+      variants: [
+        { id: "white" },
+        { id: "grey", color: { main: 0xa9b3bf, belly: 0xdfe6ee, dark: 0x757f8c } }
+      ]
+    },
+    {
+      id: "otter", name: { en: "Otter", th: "นาก" },
+      scale: 0.95, gait: "scurry",
+      color: { main: 0x8a6a4c, belly: 0xd8bfa0, inner: 0xf0b0c0, nose: 0x2e2a26, dark: 0x5c452e },
+      body: { w: 13, h: 12, d: 23 }, head: { r: 11.5, y: 18, z: -13 },
+      snout: { r: 6, z: -9, y: -2.5, flat: true },
+      ears: { type: "round", size: 3, spread: 7, tilt: 0.3 },
+      eyes: { r: 2.4, spread: 5.2, y: 2, z: -9 },
+      legs: { count: 4, len: 4.5, r: 2.4, spread: 6.5, front: 7, back: -7 },
+      tail: { type: "cone", len: 16, r: 3.5 },
+      extras: ["whiskers", "bellyPatch"],
+      trait: { speed: 92, curiosity: 1.0, energy: 0.95, naughty: 0.9 }
+    },
+    {
+      id: "whale", name: { en: "Baby Whale", th: "วาฬน้อย" },
+      scale: 1.0, gait: "float",
+      color: { main: 0x6f9fd8, belly: 0xdcecfa, inner: 0x4a7cb0, nose: 0x2e3a4a, dark: 0x4a7cb0 },
+      body: { w: 16, h: 14, d: 26 }, head: { r: 12, y: 14, z: -14 },
+      snout: null,
+      ears: { type: "none" },
+      eyes: { r: 2.4, spread: 8, y: 1, z: -8 },
+      legs: { count: 0, len: 0, r: 0, spread: 0, front: 0, back: 0 },
+      tail: { type: "flipperTail", len: 12, r: 8 },
+      extras: ["sideFlippers", "dorsalFin", "blowhole", "smile"],
+      float: 10,
+      trait: { speed: 44, curiosity: 0.6, energy: 0.3, naughty: 0.3 }
+    },
+    {
+      id: "crab", name: { en: "Crab", th: "ปูน้อย" },
+      scale: 0.9, gait: "scuttle",
+      color: { main: 0xe8604a, belly: 0xffc9b0, inner: 0xffe0d0, nose: 0x8a2f22, dark: 0xb8402e },
+      body: { w: 18, h: 9, d: 14 }, head: { r: 0, y: 0, z: 0, none: true },
+      snout: null,
+      ears: { type: "none" },
+      eyes: { r: 2.6, spread: 6, y: 26, z: -4, stalk: true },
+      face: { y: 13, z: -12 },
+      legs: { count: 4, len: 6, r: 1.8, spread: 9, front: 5, back: -5 },
+      tail: { type: "none" },
+      extras: ["claws", "smile"],
+      trait: { speed: 74, curiosity: 0.3, energy: 0.7, naughty: 0.8 },
+      variants: [
+        { id: "red" },
+        { id: "blue", color: { main: 0x5a8fd8, belly: 0xb8d4f0, dark: 0x3a5f9a } },
+        { id: "purple", color: { main: 0xa87ad0, belly: 0xdcc4f0, dark: 0x6f4a94 } }
+      ]
+    },
+    {
+      id: "octopus", name: { en: "Octopus", th: "ปลาหมึกน้อย" },
+      scale: 0.95, gait: "float",
+      color: { main: 0xdf7fb0, belly: 0xffd4e6, inner: 0xffe8f2, nose: 0x8a3a5f, dark: 0xa85080 },
+      body: { w: 13, h: 13, d: 13 }, head: { r: 14, y: 15, z: 0 },
+      snout: null,
+      ears: { type: "none" },
+      eyes: { r: 3.2, spread: 6.4, y: 1, z: -11 },
+      legs: { count: 0, len: 9, r: 0, spread: 0, front: 0, back: 0 },
+      tail: { type: "none" },
+      extras: ["tentacles", "smile"],
+      float: 4,
+      trait: { speed: 56, curiosity: 0.9, energy: 0.5, naughty: 0.8 },
+      variants: [
+        { id: "pink" },
+        { id: "violet", color: { main: 0x9f7ad8, belly: 0xd8c4f4, dark: 0x6f4aa8 } },
+        { id: "coral", color: { main: 0xf08a68, belly: 0xffd0bc, dark: 0xb85a3a } }
+      ]
+    },
+    {
+      id: "axolotl", name: { en: "Axolotl", th: "อาโซโลเทิล" },
+      scale: 0.95, gait: "crawl",
+      color: { main: 0xf7b8cf, belly: 0xffe3ee, inner: 0xe8618f, nose: 0xe8618f, dark: 0xe8618f },
+      body: { w: 12, h: 9, d: 20 }, head: { r: 11, y: 11, z: -12 },
+      snout: null,
+      ears: { type: "none" },
+      eyes: { r: 2.2, spread: 6, y: 2, z: -9 },
+      legs: { count: 4, len: 4, r: 2.2, spread: 7, front: 5, back: -6 },
+      tail: { type: "fin", len: 18, r: 6 },
+      extras: ["gills", "smile"],
+      trait: { speed: 44, curiosity: 0.6, energy: 0.35, naughty: 0.4 },
+      variants: [
+        { id: "pink" },
+        { id: "gold", color: { main: 0xf4d97a, belly: 0xfff2c4, inner: 0xd8a63a, dark: 0xd8a63a } },
+        { id: "melanoid", color: { main: 0x5f5a6b, belly: 0x827c90, inner: 0x3f3a4a, dark: 0x3f3a4a } }
+      ]
+    },
+    {
+      id: "turtle", name: { en: "Turtle", th: "เต่า" },
+      scale: 0.95, gait: "crawl",
+      color: { main: 0x8fd18a, belly: 0xdcf3d3, inner: 0xffb0c4, nose: 0x3f6b3a, dark: 0x9c7a3f },
+      body: { w: 15, h: 8, d: 17 }, head: { r: 10, y: 12, z: -15 },
+      snout: null,
+      ears: { type: "none" },
+      eyes: { r: 2.3, spread: 4.8, y: 2, z: -8.4 },
+      legs: { count: 4, len: 4.5, r: 3, spread: 8.5, front: 6, back: -6.5 },
+      tail: { type: "cone", len: 6, r: 2.5 },
+      extras: ["shell", "smile"],
+      trait: { speed: 30, curiosity: 0.3, energy: 0.2, naughty: 0.3 }
+    },
+    {
+      id: "frog", name: { en: "Frog", th: "กบ" },
+      scale: 0.9, gait: "hop",
+      color: { main: 0x7cc65a, belly: 0xe9f7cf, inner: 0xffb0c4, nose: 0x4e8a36, dark: 0x4e8a36 },
+      body: { w: 16, h: 11, d: 16 }, head: { r: 12, y: 13, z: -5 },
+      snout: null,
+      ears: { type: "none" },
+      eyes: { r: 4, spread: 7, y: 9, z: -4, bulge: true },
+      legs: { count: 4, len: 5, r: 2.8, spread: 8, front: 6, back: -6 },
+      tail: { type: "none" },
+      extras: ["smile", "bellyPatch"],
+      trait: { speed: 84, curiosity: 0.4, energy: 1.0, naughty: 0.6 },
+      variants: [
+        { id: "green" },
+        { id: "blue", color: { main: 0x5aa8d8, belly: 0xcfe9f7, dark: 0x36698a } },
+        { id: "gold", color: { main: 0xe8c65a, belly: 0xfaf0cf, dark: 0xa88a36 } }
+      ]
+    },
+
+    {
+      id: "duck", name: { en: "Duckling", th: "ลูกเป็ด" },
+      scale: 0.85, gait: "waddle",
+      color: { main: 0xf7d24b, belly: 0xfff0b0, inner: 0xf08a2c, nose: 0xf08a2c, dark: 0xd9a91f },
+      body: { w: 14, h: 13, d: 15 }, head: { r: 11.5, y: 20, z: -5 },
+      snout: null,
+      ears: { type: "none" },
+      eyes: { r: 2.4, spread: 5.2, y: 1.5, z: -9.5 },
+      legs: { count: 2, len: 4.5, r: 2.2, spread: 5, front: 1, back: 1, color: 0xf08a2c },
+      tail: { type: "flat", len: 7, r: 4 },
+      extras: ["beak", "flippers"],
+      trait: { speed: 70, curiosity: 0.9, energy: 0.8, naughty: 0.6 }
+    },
+    {
+      id: "chicken", name: { en: "Chicken", th: "ไก่" },
+      scale: 0.9, gait: "waddle",
+      color: { main: 0xfbf6ee, belly: 0xffffff, inner: 0xe8503c, nose: 0xf0a83c, dark: 0xd8cfc0 },
+      body: { w: 14, h: 15, d: 16 }, head: { r: 10.5, y: 24, z: -4 },
+      snout: null,
+      ears: { type: "none" },
+      eyes: { r: 2.2, spread: 5, y: 1.5, z: -8.5 },
+      legs: { count: 2, len: 6, r: 1.8, spread: 5, front: 1, back: 1, color: 0xf0a83c },
+      tail: { type: "feathers", len: 12, r: 5 },
+      extras: ["beak", "comb", "wattle", "flippers"],
+      trait: { speed: 78, curiosity: 0.6, energy: 0.85, naughty: 0.8 },
+      variants: [
+        { id: "white" },
+        { id: "brown", color: { main: 0xc98a4e, belly: 0xe8c294, dark: 0x8a5a2e } },
+        { id: "black", color: { main: 0x4a444f, belly: 0x6b6470, dark: 0x2c282f } }
+      ]
+    },
+    {
+      id: "cow", name: { en: "Calf", th: "ลูกวัว" },
+      scale: 1.08, gait: "walk",
+      color: { main: 0xfaf7f2, belly: 0xffffff, inner: 0xf0b0c0, nose: 0xf0b0c0, dark: 0x3b3740 },
+      body: { w: 17, h: 14, d: 22 }, head: { r: 13, y: 24, z: -9 },
+      snout: { r: 7, z: -11, y: -3, flat: true, color: 0xf7c4cf },
+      ears: { type: "flop", size: 6.5, spread: 11, tilt: 1.2 },
+      eyes: { r: 2.6, spread: 6, y: 2.5, z: -11.5 },
+      legs: { count: 4, len: 9, r: 2.8, spread: 7.5, front: 6.5, back: -7.5 },
+      tail: { type: "tuft", len: 16, r: 1.4 },
+      extras: ["hornsPair", "cowSpots"],
+      trait: { speed: 52, curiosity: 0.4, energy: 0.35, naughty: 0.4 },
+      variants: [
+        { id: "holstein" },
+        { id: "brown", color: { main: 0xb5825a, belly: 0xe0c4a4, dark: 0x6f4a2e } },
+        { id: "pink", color: { main: 0xf7d8e2, belly: 0xfff0f5, dark: 0xc98aa0 } }
+      ]
+    },
+    {
+      id: "horse", name: { en: "Pony", th: "ม้าน้อย" },
+      scale: 1.08, gait: "walk",
+      color: { main: 0xb5814c, belly: 0xdcc0a0, inner: 0xf0b0c0, nose: 0x3a2b23, dark: 0x6b4a2a },
+      body: { w: 14, h: 14, d: 22 }, head: { r: 12, y: 31, z: -11 },
+      snout: { r: 6, z: -12, y: -4, taper: true },
+      ears: { type: "leaf", size: 6.5, spread: 7, tilt: 0.35 },
+      eyes: { r: 2.5, spread: 5.8, y: 2, z: -11 },
+      legs: { count: 4, len: 14, r: 2.4, spread: 6.5, front: 6.5, back: -7.5 },
+      tail: { type: "mane", len: 18, r: 4 },
+      extras: ["mane", "neck"],
+      trait: { speed: 96, curiosity: 0.6, energy: 0.9, naughty: 0.5 },
+      variants: [
+        { id: "bay" },
+        { id: "white", color: { main: 0xfaf8f4, belly: 0xffffff, dark: 0xd0c8bc } },
+        { id: "black", color: { main: 0x453f4a, belly: 0x6a6270, dark: 0x2a262e } },
+        { id: "palomino", color: { main: 0xe8c47a, belly: 0xfff0cc, dark: 0xb08a3c } }
+      ]
+    },
+    {
+      id: "sheep", name: { en: "Sheep", th: "แกะ" },
+      scale: 1.0, gait: "walk",
+      color: { main: 0xfdfaf3, belly: 0xffffff, inner: 0xffb0c4, nose: 0x4a4a52, dark: 0x4a4a52 },
+      body: { w: 17, h: 15, d: 19 }, head: { r: 11, y: 24, z: -9, color: 0x4a4a52 },
+      snout: { r: 5.5, z: -9, y: -2.5, color: 0x5c5c66 },
+      ears: { type: "flop", size: 6, spread: 9, tilt: 1.1, color: 0x4a4a52 },
+      eyes: { r: 2.2, spread: 5, y: 1.5, z: -9 },
+      legs: { count: 4, len: 8, r: 2.4, spread: 7, front: 6, back: -6.5, color: 0x4a4a52 },
+      tail: { type: "puff", len: 4, r: 4 },
+      extras: ["wool"],
+      trait: { speed: 56, curiosity: -0.5, energy: 0.4, naughty: 0.3 },
+      variants: [
+        { id: "cream" },
+        { id: "pink", color: { main: 0xffe4ee } },
+        { id: "grey", color: { main: 0xd8dade } }
+      ]
+    },
+    {
+      id: "owl", name: { en: "Owl", th: "นกฮูก" },
+      scale: 0.9, gait: "hop",
+      color: { main: 0xa8875f, belly: 0xf0dcbe, inner: 0xf0a83c, nose: 0xf0a83c, dark: 0x6b543a },
+      body: { w: 14, h: 16, d: 14 }, head: { r: 13.5, y: 27, z: -2 },
+      snout: null,
+      ears: { type: "tuft", size: 6, spread: 8, tilt: 0.2 },
+      eyes: { r: 4.2, spread: 6.4, y: 2, z: -11, ring: 0xfff4dc },
+      legs: { count: 2, len: 4, r: 2.2, spread: 5, front: 1, back: 1, color: 0xf0a83c },
+      tail: { type: "feathers", len: 10, r: 4.5 },
+      extras: ["beakSmall", "flippers", "bellyPatch"],
+      trait: { speed: 64, curiosity: 0.5, energy: 0.4, naughty: 0.4 },
+      variants: [
+        { id: "brown" },
+        { id: "snowy", color: { main: 0xf6f4ee, belly: 0xffffff, dark: 0xc4bdb0 } },
+        { id: "grey", color: { main: 0x9298a2, belly: 0xdde1e8, dark: 0x646a74 } }
+      ]
+    },
+    {
+      id: "parrot", name: { en: "Parrot", th: "นกแก้ว" },
+      scale: 0.88, gait: "hop",
+      color: { main: 0x4fbf6a, belly: 0xf2e85a, inner: 0xe8503c, nose: 0x3a3026, dark: 0x2f8a4a },
+      body: { w: 12, h: 15, d: 13 }, head: { r: 10.5, y: 25, z: -3 },
+      snout: null,
+      ears: { type: "none" },
+      eyes: { r: 2.4, spread: 5, y: 2, z: -8.5 },
+      legs: { count: 2, len: 4, r: 1.8, spread: 4.5, front: 1, back: 1, color: 0x9a9aa2 },
+      tail: { type: "feathers", len: 18, r: 3.5 },
+      extras: ["beakSmall", "crest", "flippers"],
+      trait: { speed: 88, curiosity: 1.0, energy: 0.95, naughty: 0.95 },
+      variants: [
+        { id: "green" },
+        { id: "macaw", color: { main: 0x3a7fd8, belly: 0xf2c23a, dark: 0x2a5aa0 } },
+        { id: "rose", color: { main: 0xf7a8c4, belly: 0xfff0f5, dark: 0xc4708c } }
+      ]
+    },
+
+    {
+      id: "unicorn", name: { en: "Unicorn", th: "ยูนิคอร์น" },
+      scale: 1.05, gait: "walk",
+      color: { main: 0xfdfbff, belly: 0xffffff, inner: 0xffc2e0, nose: 0xf0a6c8, dark: 0xc9a6ff },
+      body: { w: 14, h: 13, d: 21 }, head: { r: 12.5, y: 30, z: -10 },
+      snout: { r: 6, z: -11, y: -3.5, taper: true },
+      ears: { type: "leaf", size: 7, spread: 8, tilt: 0.5 },
+      eyes: { r: 2.6, spread: 5.8, y: 2, z: -11 },
+      legs: { count: 4, len: 13, r: 2.4, spread: 6.5, front: 6, back: -7 },
+      tail: { type: "mane", len: 18, r: 4 },
+      extras: ["horn", "rainbowMane", "sparkle", "neck"],
+      trait: { speed: 82, curiosity: 0.7, energy: 0.7, naughty: 0.5 },
+      variants: [
+        { id: "white" },
+        { id: "lavender", color: { main: 0xe6dcff, dark: 0xa88ae8 } },
+        { id: "mint", color: { main: 0xdcf7ec, dark: 0x8ad8bc } }
+      ]
+    },
+    {
+      id: "dino", name: { en: "Baby Dino", th: "ไดโนน้อย" },
+      scale: 1.0, gait: "walk",
+      color: { main: 0x7fd4c1, belly: 0xdff7f0, inner: 0xffc2ce, nose: 0x3f8a78, dark: 0xf7c05a },
+      body: { w: 15, h: 14, d: 20 }, head: { r: 12.5, y: 25, z: -9 },
+      snout: { r: 6.5, z: -11, y: -3, flat: true },
+      ears: { type: "none" },
+      eyes: { r: 2.8, spread: 6, y: 3, z: -11 },
+      legs: { count: 4, len: 8, r: 3.2, spread: 7.5, front: 6, back: -7 },
+      tail: { type: "cone", len: 20, r: 5 },
+      extras: ["plates", "smile"],
+      trait: { speed: 68, curiosity: 0.8, energy: 0.75, naughty: 0.9 },
+      variants: [
+        { id: "mint" },
+        { id: "peach", color: { main: 0xf7b58a, belly: 0xffe4d0, dark: 0xd88a5a } },
+        { id: "sky", color: { main: 0x8ac4f0, belly: 0xd8ecfb, dark: 0x5a94c4 } }
+      ]
+    },
+    {
+      id: "dragon", name: { en: "Baby Dragon", th: "มังกรน้อย" },
+      scale: 1.0, gait: "walk",
+      color: { main: 0x9a7fd8, belly: 0xe4d8f7, inner: 0xffc2ce, nose: 0x5a3f94, dark: 0xf7c05a },
+      body: { w: 15, h: 13, d: 20 }, head: { r: 13, y: 26, z: -9 },
+      snout: { r: 6.5, z: -11.5, y: -3, taper: true },
+      ears: { type: "leaf", size: 6, spread: 8, tilt: 0.6 },
+      eyes: { r: 2.8, spread: 6, y: 2.5, z: -11.5 },
+      legs: { count: 4, len: 8, r: 3, spread: 7.5, front: 6, back: -7 },
+      tail: { type: "cone", len: 22, r: 4.5 },
+      extras: ["smallWings", "hornsPair", "plates", "smile"],
+      wingScale: 1.1,
+      trait: { speed: 84, curiosity: 0.9, energy: 0.9, naughty: 1.0 },
+      variants: [
+        { id: "violet" },
+        { id: "ember", color: { main: 0xe8664a, belly: 0xffd0bc, dark: 0xf7c05a } },
+        { id: "jade", color: { main: 0x5ac48a, belly: 0xd0f4e0, dark: 0xf7c05a } }
+      ]
+    },
+    {
+      id: "phoenix", name: { en: "Phoenix Chick", th: "ลูกฟีนิกซ์" },
+      scale: 0.92, gait: "hop",
+      color: { main: 0xf28a3c, belly: 0xffd76e, inner: 0xe8503c, nose: 0xe8503c, dark: 0xe8503c },
+      body: { w: 13, h: 15, d: 14 }, head: { r: 11, y: 25, z: -3 },
+      snout: null,
+      ears: { type: "none" },
+      eyes: { r: 2.5, spread: 5.2, y: 2, z: -9 },
+      legs: { count: 2, len: 4.5, r: 1.8, spread: 4.5, front: 1, back: 1, color: 0xf0a83c },
+      tail: { type: "feathers", len: 20, r: 5 },
+      extras: ["beakSmall", "crest", "bigWings", "sparkle"],
+      wingScale: 1.15,
+      float: 4,
+      trait: { speed: 94, curiosity: 0.8, energy: 1.0, naughty: 0.7 }
+    },
+    {
+      id: "slime", name: { en: "Slime", th: "สไลม์" },
+      scale: 1.0, gait: "bounce",
+      color: { main: 0x6fd8c4, belly: 0xc8f7ec, inner: 0xffffff, nose: 0x3a9a86, dark: 0x3a9a86 },
+      body: { w: 17, h: 13, d: 17 }, head: { r: 0, y: 0, z: 0, none: true },
+      snout: null,
+      ears: { type: "none" },
+      eyes: { r: 3, spread: 6, y: 14, z: -12 },
+      face: { y: 8, z: -14 },
+      legs: { count: 0, len: 0, r: 0, spread: 0, front: 0, back: 0 },
+      tail: { type: "none" },
+      extras: ["jelly", "smileLow"],
+      trait: { speed: 62, curiosity: 0.8, energy: 0.9, naughty: 0.7 },
+      variants: [
+        { id: "aqua" },
+        { id: "berry", color: { main: 0xd87ac4, belly: 0xf7c8ec, dark: 0x9a3a86 } },
+        { id: "lemon", color: { main: 0xe8d86f, belly: 0xf9f2c8, dark: 0xa89a3a } },
+        { id: "grape", color: { main: 0x8f7ad8, belly: 0xd4c8f7, dark: 0x5a3a9a } }
+      ]
+    },
+    {
+      id: "bee", name: { en: "Bee", th: "ผึ้ง" },
+      scale: 0.78, gait: "flutter",
+      color: { main: 0xf2c23a, belly: 0xfff0b8, inner: 0x3a3026, nose: 0x3a3026, dark: 0x3a3026 },
+      body: { w: 12, h: 11, d: 15 }, head: { r: 10, y: 14, z: -11 },
+      snout: null,
+      ears: { type: "none" },
+      eyes: { r: 2.6, spread: 4.8, y: 1.5, z: -8 },
+      legs: { count: 0, len: 0, r: 0, spread: 0, front: 0, back: 0 },
+      tail: { type: "none" },
+      extras: ["smallWings", "antennae", "bodyStripes", "smile"],
+      wingScale: 1.25,
+      float: 26,
+      trait: { speed: 104, curiosity: 0.9, energy: 1.0, naughty: 0.8 }
+    },
+    {
+      id: "butterfly", name: { en: "Butterfly", th: "ผีเสื้อ" },
+      scale: 0.8, gait: "flutter",
+      color: { main: 0x7f9fe8, belly: 0xd8e4fb, inner: 0xf2a8c8, nose: 0x3a3046, dark: 0xf2a8c8 },
+      body: { w: 6, h: 7, d: 16 }, head: { r: 7.5, y: 10, z: -10 },
+      snout: null,
+      ears: { type: "none" },
+      eyes: { r: 2.2, spread: 3.6, y: 1, z: -6 },
+      legs: { count: 0, len: 0, r: 0, spread: 0, front: 0, back: 0 },
+      tail: { type: "none" },
+      extras: ["bigWings", "antennae", "sparkle"],
+      wingScale: 1.75, wingTilt: -0.62,
+      float: 30,
+      trait: { speed: 88, curiosity: 0.7, energy: 0.9, naughty: 0.3 },
+      variants: [
+        { id: "blue" },
+        { id: "monarch", color: { main: 0xf08a3c, dark: 0x3a3046 } },
+        { id: "rose", color: { main: 0xf28ab4, dark: 0xc4507a } },
+        { id: "mint", color: { main: 0x7fd8b8, dark: 0x3a9a7a } }
+      ]
+    }
+  ];
+
+  const SPECIES_BY_ID = new Map(SPECIES.map((s) => [s.id, s]));
+
+  const UI_TEXT = {
+    en: {
+      open: "Critters", title: "Let something loose",
+      hint: "Tap a critter to send it wandering. Drag treats and toys out of the round buttons below. Hold and drag anything to move it — drop it back on this panel to put it away.",
+      clear: "Clear all", pause: "Pause", resume: "Resume", random: "Surprise me",
+      bowlTip: "Drag out a treat (tap to just drop one)",
+      toyTip: "Drag out a toy (tap to just drop one)",
+      count: "on screen",
+      lost: "Couldn't load that animal — check the connection and try again",
+      full: "That's a full house — clear a few first",
+      cleared: "All critters went home",
+      noWebGL: "Your browser can't run the critter game (WebGL is off or unavailable)",
+      noLib: "Couldn't load the 3D library — check your connection and reload"
+    },
+    th: {
+      open: "ปล่อยสัตว์", title: "เลือกตัวป่วน",
+      hint: "กดเลือกสัตว์เพื่อปล่อยออกมาเดินเล่น ลากขนมกับของเล่นออกจากปุ่มกลมด้านล่างได้ และจับลากทุกอย่างเพื่อย้ายที่ — ลากมาปล่อยที่แผงนี้คือเก็บออก",
+      clear: "เก็บให้หมด", pause: "หยุด", resume: "เล่นต่อ", random: "สุ่มเลย",
+      bowlTip: "ลากขนมออกไปวาง (แตะเฉยๆ ก็วางให้)",
+      toyTip: "ลากของเล่นออกไปวาง (แตะเฉยๆ ก็วางให้)",
+      count: "ตัวบนจอ",
+      lost: "โหลดสัตว์ตัวนี้ไม่ได้ เช็คเน็ตแล้วลองเรียกใหม่นะ",
+      full: "เต็มแล้วครับ เก็บออกบ้างก่อนนะ",
+      cleared: "สัตว์กลับบ้านหมดแล้ว",
+      noWebGL: "เบราว์เซอร์นี้เล่นเกมสัตว์ไม่ได้ (WebGL ถูกปิดหรือไม่รองรับ)",
+      noLib: "โหลดไลบรารี 3D ไม่สำเร็จ — เช็คเน็ตแล้วลองโหลดหน้าใหม่อีกครั้ง"
+    }
+  };
+
+  let lang = document.documentElement.lang === "th" ? "th" : "en";
+  const T = () => UI_TEXT[lang] || UI_TEXT.en;
+  const pickName = (s) => s.name[lang] || s.name.en;
+
+  const rand = (a, b) => a + Math.random() * (b - a);
+  const randInt = (a, b) => Math.floor(rand(a, b + 1));
+  const clamp = (v, a, b) => (v < a ? a : v > b ? b : v);
+  const pickOne = (arr) => arr[Math.floor(Math.random() * arr.length)];
+
+  function angleLerp(from, to, t) {
+    let d = ((to - from + Math.PI) % (Math.PI * 2)) - Math.PI;
+    if (d < -Math.PI) d += Math.PI * 2;
+    return from + d * t;
+  }
+
+  function shuffled(arr) {
+    const a = arr.slice();
+    for (let i = a.length - 1; i > 0; i--) {
+      const j = Math.floor(Math.random() * (i + 1));
+      const t = a[i]; a[i] = a[j]; a[j] = t;
+    }
+    return a;
+  }
+
+  function toast(msg) {
+    const el = document.getElementById("toast");
+    if (!el) { console.warn("[critters]", msg); return; }
+    el.textContent = msg;
+    el.classList.add("show");
+    clearTimeout(toast._t);
+    toast._t = setTimeout(() => el.classList.remove("show"), 2200);
+  }
+
+  function webglSupported() {
+    try {
+      const c = document.createElement("canvas");
+      return !!(window.WebGLRenderingContext &&
+        (c.getContext("webgl") || c.getContext("experimental-webgl")));
+    } catch (e) {
+      return false;
+    }
+  }
+
+  if (typeof window.THREE === "undefined") {
+    console.error("[critters] ไม่พบ THREE — สคริปต์ three.js โหลดไม่สำเร็จ");
+    buildDock({ disabled: T().noLib });
+    return;
+  }
+  if (!webglSupported()) {
+    console.error("[critters] เบราว์เซอร์นี้ไม่รองรับ WebGL");
+    buildDock({ disabled: T().noWebGL });
+    return;
+  }
+
+  const canvas = document.createElement("canvas");
+  canvas.id = "critter-canvas";
+  document.body.appendChild(canvas);
+
+  const renderer = new THREE.WebGLRenderer({ canvas: canvas, alpha: true, antialias: true });
+  const HANDY = Math.min(screen.width, screen.height) < 620 || matchMedia("(pointer: coarse)").matches;
+  const dpr = window.devicePixelRatio || 1;
+  renderer.setPixelRatio(HANDY ? Math.min(dpr, 2) : clamp(dpr * 1.5, 1.5, 2));
+  renderer.setClearColor(0x000000, 0);
+
+  const scene = new THREE.Scene();
+  const camera = new THREE.OrthographicCamera(0, 1, 0, -1, -4000, 4000);
+  camera.position.set(0, 0, 2000);
+  camera.near = -14000; camera.updateProjectionMatrix();
+
+  let W = 0, H = 0;
+  const stage = () => (document.documentElement.classList.contains("live") && window.KUJU_STAGE) || null;
+  function floorTop() {
+    const s = stage();
+    return s ? Math.min(s.floor(), H - 90) : 60;
+  }
+  function depthAt(y) {
+    const s = stage();
+    return s ? s.size(clamp(y, floorTop(), H)) : 1;
+  }
+  function resize() {
+    W = window.innerWidth;
+    H = window.innerHeight;
+    camera.left = 0; camera.right = W;
+    camera.top = 0; camera.bottom = -H;
+    camera.updateProjectionMatrix();
+    renderer.setSize(W, H, false);
+  }
+  resize();
+  window.addEventListener("resize", resize);
+
+  const LIT = {
+    uSky: { value: new THREE.Vector3() }, uLow: { value: new THREE.Vector3() }, uKey: { value: new THREE.Vector3() },
+    uDir: { value: new THREE.Vector3(-0.42, 0.78, 0.62).normalize() }, uRim: { value: new THREE.Vector3() }, uLayers: { value: 8 }
+  };
+  function lightUp(theme) {
+    const night = theme !== "light" && !!window.KUJU_MODELS;
+    LIT.uSky.value.set(...(night ? [0.34, 0.37, 0.60] : [0.62, 0.66, 0.78]));
+    LIT.uLow.value.set(...(night ? [0.30, 0.17, 0.17] : [0.46, 0.36, 0.36]));
+    LIT.uKey.value.set(...(night ? [1.02, 0.74, 0.50] : [1.12, 0.98, 0.84]));
+    LIT.uRim.value.set(...(night ? [0.62, 0.34, 0.52] : [0.42, 0.30, 0.34]));
+  }
+  lightUp(document.documentElement.dataset.theme);
+  window.addEventListener("kuju:theme", (e) => lightUp(e.detail.theme));
+
+  const KIND = { skin: 0, fur: 1, scale: 2, feather: 3, metal: 4, bread: 5, wet: 6, yarn: 7, wood: 8, eye: 9, jelly: 10, shell: 11, ball: 12, ivory: 13, wool: 14, roast: 15, print: 16 };
+  const SHELLS = HANDY ? 5 : 8;
+  function thinOut(n) {
+    const k = Math.min(SHELLS, n <= 6 ? 8 : n <= 12 ? 6 : n <= 22 ? 4 : 3);
+    if (LIT.uLayers.value === k) return;
+    LIT.uLayers.value = k;
+    clayCache.forEach((g) => { if (g.userData.furry) g.instanceCount = k + 1; });
+  }
+
+  const SKIN_VS = `
+    #include <skinning_pars_vertex>
+    varying float vF;
+    attribute float aShell; attribute float aFur; attribute vec4 aTone; uniform vec3 uCol; uniform float uLen; uniform float uLayers;
+    varying vec3 vN; varying vec3 vO; varying vec3 vP; varying vec3 vV; varying vec3 vC; varying float vH; varying float vA; varying vec2 vUv;
+    void main(){
+      vO=normal; vP=position; float lay=aShell/uLayers; vH=lay; vUv=uv; vec3 pos=position, nor=normal; vF=aFur;
+      #ifdef USE_SKINNING
+        #include <skinbase_vertex>
+        mat4 sk=bindMatrixInverse*(boneMatX*skinWeight.x+boneMatY*skinWeight.y+boneMatZ*skinWeight.z+boneMatW*skinWeight.w)*bindMatrix;
+        pos=(sk*vec4(position,1.)).xyz; nor=normalize(mat3(sk)*normal);
+      #endif
+      #ifdef TONED
+        vC=aTone.rgb; vA=aTone.a;
+      #else
+        vC=uCol; vA=1.;
+      #endif
+      vec3 n=normalize(normalMatrix*nor); vec4 v=modelViewMatrix*vec4(pos+nor*uLen*aFur*lay,1.);
+      v.y-=uLen*aFur*lay*lay*.55*(1.-abs(n.y)*.6);
+      vN=n; vV=v.xyz; gl_Position=projectionMatrix*v;
+    }`;
+  const SKIN_FS = `
+    varying float vF;
+    #ifdef TEXED
+    uniform vec3 uOld; uniform vec3 uNew;
+    #endif
+    uniform vec3 uSky; uniform vec3 uLow; uniform vec3 uKey; uniform vec3 uDir; uniform vec3 uRim; uniform float uGloss; uniform float uAlpha; uniform float uLen; uniform vec3 uTint; uniform sampler2D uMap;
+    varying vec3 vN; varying vec3 vO; varying vec3 vP; varying vec3 vV; varying vec3 vC; varying float vH; varying float vA; varying vec2 vUv;
+    float h31(vec3 p){ p=fract(p*vec3(.1031,.1130,.1377)); p+=dot(p,p.yzx+33.33); return fract((p.x+p.y)*p.z); }
+    float vn(vec3 p){ vec3 i=floor(p),f=fract(p); f=f*f*(3.-2.*f);
+      return mix(mix(mix(h31(i),h31(i+vec3(1,0,0)),f.x),mix(h31(i+vec3(0,1,0)),h31(i+vec3(1,1,0)),f.x),f.y),
+                 mix(mix(h31(i+vec3(0,0,1)),h31(i+vec3(1,0,1)),f.x),mix(h31(i+vec3(0,1,1)),h31(i+vec3(1,1,1)),f.x),f.y),f.z); }
+    vec2 cell(vec3 p){ vec3 i=floor(p),f=fract(p); float a=9.,b=9.;
+      for(int x=-1;x<=1;x++) for(int y=-1;y<=1;y++) for(int z=-1;z<=1;z++){ vec3 g=vec3(float(x),float(y),float(z)); vec3 o=vec3(h31(i+g),h31(i+g+7.),h31(i+g+13.))*.8+.1; vec3 d=g+o-f; float q=dot(d,d); if(q<a){ b=a; a=q; } else if(q<b) b=q; }
+      return sqrt(vec2(a,b)); }
+    vec3 bump(vec3 n, float h, float k){ vec3 a=dFdx(vV), b=dFdy(vV); vec3 r=cross(b,n), s=cross(n,a); float d=dot(a,r); return normalize(abs(d)*n-k*sign(d)*(dFdx(h)*r+dFdy(h)*s)); }
+    vec3 world(vec3 r){ float y=r.y*.5+.5; vec3 c=mix(uLow,uSky,smoothstep(.25,.75,y)); c+=uKey*(smoothstep(.72,.95,dot(r,uDir))*1.6+smoothstep(.30,.0,abs(r.y-.28))*.22); return c; }
+    void main(){
+      vec3 n=normalize(vN); if(!gl_FrontFacing) n=-n;
+      vec3 base=vC; float gloss=uGloss, wrap=.30, ao=vA, fuzz=.0, shine=1.;
+      #ifdef TEXED
+        if(vH>.001&&vF<.10) discard;
+        base=pow(texture2D(uMap,vUv,-1.2).rgb,vec3(2.2));
+        #ifdef DYED
+          { float l0=dot(uOld,vec3(.3,.6,.1)), l=dot(base,vec3(.3,.6,.1)); vec3 a=base/max(l,.004)-1., b=uOld/l0-1.; float nb=dot(b,b), mx=max(base.r,max(base.g,base.b)), mn=min(base.r,min(base.g,base.b));
+            float k=nb<.02 ? (1.-smoothstep(.22,.50,(mx-mn)/max(mx,.004)))*smoothstep(.10,.34,l/l0) : clamp(dot(a,b)/nb*1.7-.24,0.,1.); k*=step(max(vC.r,vC.g),.3); base=mix(base,uNew*clamp(l/l0,.35,1.5),k); }
+        #endif
+        if(max(vC.r,vC.g)>.5){
+          float w=vC.r; vec3 r=reflect(vec3(0.,0.,-1.),n); float e=1.-clamp(n.z,0.,1.);
+          vec3 q=base*(mix(uLow,uSky,.6)+uKey*.75)*mix(1.,1.12,w)+(uSky*smoothstep(.1,.9,r.y)+uKey*smoothstep(.80,.97,dot(r,uDir)))*(.05+.35*e*e*e)*mix(.8,1.,w)+uKey*pow(max(dot(n,normalize(uDir+vec3(0.,0.,1.))),0.),30.)*.35*(1.-w);
+          q+=vec3(1.)*w*(smoothstep(.945,.970,dot(n,normalize(vec3(-.32,.44,.84))))+.35*smoothstep(.970,.985,dot(n,normalize(vec3(.36,-.30,.88)))));
+          gl_FragColor=vec4(pow(clamp(q,0.,1.),vec3(1./2.2)),1.); return;
+        }
+      #endif
+      #if KIND==1 || KIND==14
+        vec3 w0=mat3(.80,.36,-.48,-.60,.48,-.64,0.,.80,.60)*vP; w0+=(vec3(vn(w0*.8),vn(w0*.8+9.),vn(w0*.8+17.))-.5)*1.6; float fine=clamp(1.35-length(fwidth(vP))*.85,.12,1.); float grain=mix(.5,vn(w0*2.4),fine); float clump=vn(vP*vec3(.55,.55,.26));
+        #if KIND==14
+          clump=vn(vP*.62); vec3 q=w0*1.0; 
+        #else
+          vec3 q=w0*1.35;
+        #endif
+        vec3 id=floor(q), f=fract(q)-.5; f-=(vec3(h31(id+21.),h31(id+31.),h31(id+41.))-.5)*.5; vec3 o=mat3(.80,.36,-.48,-.60,.48,-.64,0.,.80,.60)*normalize(vO); f-=o*dot(f,o); float len=(.42+.58*h31(id+3.))*(.62+.55*clump);
+        if(vH>.001){ float t=vH/max(len,.05); if(t>1.||length(f)>.66*(1.-t)+.10+.18*(1.-fine)) discard; }
+        float sh_=clamp(vF*1.4,0.,1.); vec3 n1=n; vec3 own=base;
+        base*=mix(mix(.86,.60,fine),mix(1.06,1.16,fine),vH)*(.88+.24*grain)*(.80+.40*clump); base=mix(base,base*base*1.15,(1.-vH)*.30);
+        #ifdef TEXED
+          base=mix(own,base,sh_); clump=mix(.5,clump,sh_);
+        #endif
+        n=normalize(n+(vec3(h31(id+1.),h31(id+5.),h31(id+9.))-.5)*.55*vH*fine+vec3(clump-.5)*.35);
+        wrap=.42; fuzz=.55; gloss*=vH;
+      #elif KIND==3
+        vec2 w=cell(vP*vec3(.62,.30,.50)+vec3(0.,vn(vP*.4)*.5,0.)); float e=w.y-w.x; float barb=vn(vP*vec3(3.4,.7,3.4));
+        base*=.80+.26*smoothstep(.0,.55,e)+.24*(barb-.5); n=bump(n,smoothstep(0.,.8,e)*.8+barb*.35,1.); wrap=.36; fuzz=.32;
+      #elif KIND==2
+        vec2 w=cell(vP*mix(.62,1.05,step(.85,uGloss))); float e=w.y-w.x; base*=mix(.62,.86,step(.85,uGloss))+mix(.50,.18,step(.85,uGloss))*smoothstep(.02,.26,e); base*=.86+.28*vn(vP*.22); n=bump(n,smoothstep(0.,.32,e)*1.1,1.); gloss*=smoothstep(0.,.2,e);
+      #elif KIND==5
+        float a=vn(vP*.9), b=vn(vP*2.3); base*=.70+.36*a+.26*b; n=bump(n,a*1.3+b*.8,1.); wrap=.36;
+      #elif KIND==15
+        float a=vn(vP*.55), b=vn(vP*1.7); base=mix(base*.42,base*1.22,smoothstep(.25,.75,a)); n=bump(n,a*1.2+b*.6,1.); gloss*=.5+b;
+      #elif KIND==6
+        float a=vn(vP*.34), b=vn(vP*1.3); base*=.82+.36*a; n=bump(n,b*.35,1.); shine=.9;
+      #elif KIND==11
+        float a=vn(vP*.5), b=vn(vP*2.1); base*=.74+.40*a+.14*b; n=bump(n,b*.45+a*.8,1.);
+      #elif KIND==7
+        float tw=sin(vUv.x*150.+vUv.y*12.566); base*=.70+.34*(tw*.5+.5); n=bump(n,tw*.35,1.); fuzz=.4; wrap=.4;
+      #elif KIND==8
+        float r=vn(vec3(vP.x*.9+vn(vP*.3)*2.,vP.y*.12,vP.z*.9)); r=fract(r*5.); base*=.72+.36*smoothstep(0.,.5,r)*smoothstep(1.,.7,r)+.10*vn(vP*3.);
+      #elif KIND==13
+        float a=vn(vP*.6), b=vn(vP*2.6); base*=.80+.22*a+.10*b; n=bump(n,a*.8+b*.2,1.);
+      #elif KIND==0
+        float a=vn(vP*.8), b=vn(vP*2.4); base*=.86+.20*a+.08*b; n=bump(n,b*.22,1.);
+      #elif KIND==12
+        float a=atan(vP.z,vP.x)/6.28318*6.; float s=floor(a); float e=abs(fract(a)-.5); vec3 k=mod(s,2.)<.5?vec3(.93,.91,.86):(mod(s+6.,6.)<1.5?vec3(.86,.10,.12):(mod(s+6.,6.)<3.5?vec3(.04,.28,.66):vec3(.92,.58,.05)));
+        base=mix(k,vec3(.93,.91,.86),smoothstep(9.1,9.35,abs(vP.y))); float seam=smoothstep(.485,.5,e); base*=1.-seam*.45; n=bump(n,-seam*.5,1.);
+      #elif KIND==16
+        vec4 t=texture2D(uMap,vUv); if(t.a<.35) discard; base=pow(t.rgb,vec3(2.2))*vC;
+      #endif
+      vec3 V=vec3(0.,0.,1.); float nv=clamp(n.z,0.,1.);
+      #if KIND==9
+        {
+        vec3 l=normalize(vP); float a=acos(clamp(-l.z,-1.,1.)); float ring=vn(vec3(atan(l.y,l.x)*7.,a*3.,1.));
+        vec3 iris=mix(uTint*(.55+.8*ring),uTint*.22,smoothstep(.62,.86,a)); base=mix(vec3(.010),iris,smoothstep(.44,.52,a)); base=mix(base,vec3(.012),smoothstep(.92,1.02,a));
+        vec3 r=reflect(-V,n); vec3 c=base*(mix(uLow,uSky,.6)+uKey*.7)+world(r)*(.03+.5*pow(1.-nv,4.));
+        c+=vec3(1.)*smoothstep(.955,.975,dot(n,normalize(vec3(-.30,.42,.86))))+vec3(.35)*smoothstep(.972,.985,dot(n,normalize(vec3(.34,-.30,.86))));
+        gl_FragColor=vec4(pow(clamp(c,0.,1.),vec3(1./2.2)),1.); return; }
+      #endif
+      float d=dot(n,uDir); float kd=clamp((d+wrap)/(1.+wrap),0.,1.); kd*=kd*.4+.6;
+      vec3 amb=mix(uLow,uSky,n.y*.5+.5);
+      vec3 c=base*(amb*(.35+.65*ao)+uKey*kd*(.45+.55*ao));
+      vec3 H=normalize(uDir+V); float sp=pow(max(dot(n,H),0.),mix(10.,130.,gloss*gloss));
+      #if KIND==4
+        vec3 r=reflect(-V,n); c=base*(world(r)*1.35+.10*amb)+base*uKey*sp*1.4;
+      #elif KIND==10
+        vec3 r=reflect(-V,n); float deep=pow(nv,1.4); c=base*(amb*.7+uKey*(.35+.65*clamp(.5-d*.5,0.,1.)))*mix(1.35,.80,deep)+world(r)*(.05+.65*pow(1.-nv,3.))+uKey*sp*1.2;
+        gl_FragColor=vec4(pow(clamp(c,0.,1.),vec3(1./2.2)),clamp(uAlpha+pow(1.-nv,2.)*.4+sp*.5,0.,1.)); return;
+      #else
+        float fr=.04+.96*pow(1.-nv,5.); c+=world(reflect(-V,n))*fr*gloss*shine*ao+uKey*sp*gloss*.75;
+        c+=uRim*(base*.8+.10)*pow(1.-nv,2.2)*(fuzz+.25)*(.4+.6*smoothstep(-.4,.8,n.y))*(.35+.65*vH+.0);
+      #endif
+      gl_FragColor=vec4(pow(clamp(c,0.,1.),vec3(1./2.2)),uAlpha);
+    }`;
+
+  const toLin = (hex) => [16, 8, 0].map((s) => Math.pow(((hex >> s) & 255) / 255, 2.2));
+  const skinCache = new Map();
+  function skinMat(kind, o) {
+    const k = [kind, o.color || 0, o.gloss || 0, o.opacity == null ? 1 : o.opacity, o.len || 0, o.toned ? 1 : 0, o.tint || 0, o.map ? o.map.uuid : "", o.dye ? o.dye.join("/") : ""].join("|");
+    let m = skinCache.get(k);
+    if (!m) { m = newSkin(kind, o); skinCache.set(k, m); }
+    return m;
+  }
+  function newSkin(kind, o) {
+      const see = o.opacity != null && o.opacity < 1;
+      return new THREE.ShaderMaterial({
+        vertexShader: SKIN_VS, fragmentShader: SKIN_FS, transparent: see, side: o.map && !o.pet ? THREE.DoubleSide : THREE.FrontSide,
+        defines: Object.assign({ KIND: KIND[kind] }, o.toned ? { TONED: 1 } : {}, o.pet ? { TEXED: 1 } : {}, o.dye ? { DYED: 1 } : {}), skinning: !!o.pet, extensions: { derivatives: true },
+        uniforms: Object.assign({
+          uCol: { value: new THREE.Vector3(...toLin(o.color == null ? 0xffffff : o.color)) }, uGloss: { value: o.gloss || 0 }, uAlpha: { value: see ? o.opacity : 1 },
+          uLen: { value: o.len || 0 }, uTint: { value: new THREE.Vector3(...toLin(o.tint || 0x3a2010)) }, uMap: { value: o.map || null }
+        }, o.dye ? { uOld: { value: new THREE.Vector3(...toLin(o.dye[0])) }, uNew: { value: new THREE.Vector3(...toLin(o.dye[1])) } } : {}, LIT)
+      });
+  }
+  const matCache = new Map();
+  function mat(color, opts) {
+    const o = opts || {};
+    const k = color + JSON.stringify(Object.assign({}, o, { map: o.map ? o.map.uuid : 0 }));
+    let m = matCache.get(k);
+    if (!m) {
+      const kind = o.kind || (o.opacity != null && o.opacity < 1 ? "jelly" : "skin");
+      m = newSkin(kind, { color: color, opacity: o.opacity, gloss: o.gloss == null ? 0.25 : o.gloss, tint: o.tint, map: o.map });
+      m.userData = { color: color, role: o.paint ? "paint" : o.cut ? "cut" : (o.kind || (o.opacity != null && o.opacity < 1) || o.hard) ? "hard" : "clay" };
+      matCache.set(k, m);
+    }
+    return m;
+  }
+  const flatMat = (color, opacity) =>
+    new THREE.MeshBasicMaterial({ color: color, map: SOFT, transparent: true, opacity: opacity != null ? opacity : 1, side: THREE.DoubleSide, depthWrite: false });
+  const SOFT = (() => {
+    const c = document.createElement("canvas"); c.width = c.height = 64;
+    const x = c.getContext("2d"), g = x.createRadialGradient(32, 32, 4, 32, 32, 32);
+    g.addColorStop(0, "rgba(255,255,255,1)"); g.addColorStop(0.45, "rgba(255,255,255,.72)"); g.addColorStop(1, "rgba(255,255,255,0)");
+    x.fillStyle = g; x.fillRect(0, 0, 64, 64);
+    return new THREE.CanvasTexture(c);
+  })();
+
+  const geoCache = new Map();
+  function geo(key, make) {
+    let g = geoCache.get(key);
+    if (!g) { g = make(); geoCache.set(key, g); }
+    return g;
+  }
+  const form = (g, type, a) => { g.userData = { type: type, a: a || 0 }; return g; };
+  const BALL = geo("ball", () => form(new THREE.SphereGeometry(1, 24, 18), "ball"));
+  const CONE = geo("cone", () => form(new THREE.ConeGeometry(1, 1, 18, 3).translate(0, 0.5, 0), "cone"));
+  const CYL = geo("cyl", () => form(new THREE.CylinderGeometry(1, 1, 1, 18), "cyl"));
+  const DISC = geo("disc", () => new THREE.CircleGeometry(1.25, 24));
+  const BOX = geo("box", () => form(new THREE.BoxGeometry(1, 1, 1), "box"));
+  const hoop = (tube, arc) => geo("ring" + tube + "|" + (arc || 0), () => form(new THREE.TorusGeometry(1, tube, 12, 40, arc || Math.PI * 2), "ring", tube));
+
+  function ellipsoid(rx, ry, rz, color, opts) {
+    const m = new THREE.Mesh(BALL, mat(color, opts));
+    m.scale.set(rx, ry, rz);
+    return m;
+  }
+
+  const hash3 = (x, y, z) => { const s = Math.sin(x * 127.1 + y * 311.7 + z * 74.7) * 43758.5453; return s - Math.floor(s); };
+  function lump(x, y, z) {
+    const i = Math.floor(x), j = Math.floor(y), k = Math.floor(z), f = x - i, g = y - j, h = z - k;
+    const u = f * f * (3 - 2 * f), v = g * g * (3 - 2 * g), w = h * h * (3 - 2 * h), L = (a, b, t) => a + (b - a) * t;
+    return L(L(L(hash3(i, j, k), hash3(i + 1, j, k), u), L(hash3(i, j + 1, k), hash3(i + 1, j + 1, k), u), v),
+      L(L(hash3(i, j, k + 1), hash3(i + 1, j, k + 1), u), L(hash3(i, j + 1, k + 1), hash3(i + 1, j + 1, k + 1), u), v), w);
+  }
+
+  function primOf(mesh, inv) {
+    mesh.updateMatrixWorld(true);
+    const m = new THREE.Matrix4().multiplyMatrices(inv, mesh.matrixWorld);
+    const p = new THREE.Vector3(), q = new THREE.Quaternion(), s = new THREE.Vector3();
+    m.decompose(p, q, s);
+    const e = new THREE.Matrix4().makeRotationFromQuaternion(q.conjugate()).elements;
+    return { p: [p.x, p.y, p.z], r: [e[0], e[4], e[8], e[1], e[5], e[9], e[2], e[6], e[10]], s: [Math.abs(s.x), Math.abs(s.y), Math.abs(s.z)], type: mesh.geometry.userData.type, a: mesh.geometry.userData.a,
+      c: toLin(mesh.material.userData.color), role: mesh.material.userData.role };
+  }
+  function gap(o, X, Y, Z) {
+    const a = X - o.p[0], b = Y - o.p[1], c = Z - o.p[2], r = o.r, s = o.s;
+    const x = r[0] * a + r[1] * b + r[2] * c, y = r[3] * a + r[4] * b + r[5] * c, z = r[6] * a + r[7] * b + r[8] * c;
+    if (o.type === "ball") {
+      const u = x / s[0], v = y / s[1], w = z / s[2], k0 = Math.sqrt(u * u + v * v + w * w);
+      if (k0 < 1e-3) return -Math.min(s[0], s[1], s[2]);
+      const u1 = u / s[0], v1 = v / s[1], w1 = w / s[2];
+      return k0 * (k0 - 1) / Math.sqrt(u1 * u1 + v1 * v1 + w1 * w1);
+    }
+    if (o.type === "ring") {
+      const R = s[0], q = Math.hypot(x, y) - R;
+      return Math.hypot(q, z) - R * o.a;
+    }
+    if (o.type === "box") {
+      const e = 0.30 * Math.min(s[0], s[1], s[2]), dx = Math.abs(x) - s[0] / 2 + e, dy = Math.abs(y) - s[1] / 2 + e, dz = Math.abs(z) - s[2] / 2 + e;
+      return Math.hypot(Math.max(dx, 0), Math.max(dy, 0), Math.max(dz, 0)) + Math.min(Math.max(dx, dy, dz), 0) - e;
+    }
+    if (o.type === "wedge") {
+      const L = s[0], h2 = s[2] / 2, u = x + L / 2, slope = h2 / L, n = 1 / Math.hypot(1, slope), e = 0.7;
+      const d1 = Math.max(-u, (Math.abs(z) - slope * (L - u)) * n) + e, d2 = Math.abs(y) - s[1] / 2 + e;
+      return Math.hypot(Math.max(d1, 0), Math.max(d2, 0)) + Math.min(Math.max(d1, d2), 0) - e;
+    }
+    let lo, hi, t = 0;
+    if (o.type === "cone") { lo = -y; hi = y - s[1]; t = clamp(y / s[1], 0, 1); } else { lo = -y - s[1] / 2; hi = y - s[1] / 2; }
+    const m = o.type === "cone" ? 1 - t * 0.9 : 1, rx = s[0] * m, rz = s[2] * m;
+    const e = Math.min(0.5, 0.2 * Math.min(s[0], s[2], s[1]));
+    const d1 = (Math.hypot(x / rx, z / rz) - 1) * Math.min(rx, rz) + e, d2 = Math.max(lo, hi) + e;
+    return Math.hypot(Math.max(d1, 0), Math.max(d2, 0)) + Math.min(Math.max(d1, d2), 0) - e;
+  }
+
+  const clayCache = new Map();
+  function sculpt(prims, o) {
+    const key = JSON.stringify([prims, o]);
+    let g = clayCache.get(key);
+    if (g) return g;
+    const solid = prims.filter((p) => p.role === "clay"), cuts = prims.filter((p) => p.role === "cut"), paint = prims.filter((p) => p.role === "paint");
+    const K = o.k, tone = [0, 0, 0];
+    const field = (x, y, z, want) => {
+      let d = 1e9;
+      for (let i = 0; i < solid.length; i++) {
+        const e = gap(solid[i], x, y, z);
+        if (d > 1e8) { d = e; if (want) { tone[0] = solid[i].c[0]; tone[1] = solid[i].c[1]; tone[2] = solid[i].c[2]; } continue; }
+        const h = clamp(0.5 + 0.5 * (e - d) / K, 0, 1);
+        if (h < 1) {
+          d = e * (1 - h) + d * h - K * h * (1 - h);
+          if (want) { const t = clamp((h - 0.5) * 1.6 + 0.5, 0, 1), c = solid[i].c; for (let j = 0; j < 3; j++) tone[j] = c[j] * (1 - t) + tone[j] * t; }
+        }
+      }
+      for (let i = 0; i < cuts.length; i++) {
+        const e = -gap(cuts[i], x, y, z), k = o.ck || 0.6, h = clamp(0.5 - 0.5 * (d - e) / k, 0, 1);
+        if (want && h > 0) for (let j = 0; j < 3; j++) tone[j] = tone[j] * (1 - h) + cuts[i].c[j] * h;
+        d = d * (1 - h) + e * h + k * h * (1 - h);
+      }
+      if (o.rough) d += (lump(x * o.grain, y * o.grain, z * o.grain) - 0.5) * o.rough;
+      if (o.ribs) d += Math.cos(Math.atan2(z, x) * o.ribs) * 0.32;
+      if (o.rings) d += Math.sin(y * o.rings + Math.sin(Math.atan2(z, x) * 2) * 1.5) * 0.22;
+      return d;
+    };
+    const lo = [1e9, 1e9, 1e9], hi = [-1e9, -1e9, -1e9];
+    solid.forEach((p) => {
+      const S = p.type === "ring" ? [p.s[0] * (1 + p.a), p.s[0] * (1 + p.a), p.s[0] * p.a] : p.type === "box" || p.type === "cyl" || p.type === "wedge" ? [p.s[0] * (p.type === "cyl" ? 1 : 0.5), p.s[1] * 0.5, p.s[2] * (p.type === "cyl" ? 1 : 0.5)] : p.s;
+      for (let j = 0; j < 3; j++) {
+        const e = Math.abs(p.r[j]) * S[0] + Math.abs(p.r[j + 3]) * S[1] + Math.abs(p.r[j + 6]) * S[2];
+        lo[j] = Math.min(lo[j], p.p[j] - e); hi[j] = Math.max(hi[j], p.p[j] + e);
+      }
+    });
+    const big = Math.max(hi[0] - lo[0], hi[1] - lo[1], hi[2] - lo[2]);
+    const st = clamp(big / (HANDY ? 18 : o.len ? 23 : 27) * (o.fine || 1), 0.42, 1.7), pad = st * 2 + K * 0.3;
+    const n = [0, 1, 2].map((j) => Math.ceil((hi[j] - lo[j] + pad * 2) / st) + 1), nx = n[0], ny = n[1], nz = n[2];
+    const F = new Float32Array(nx * ny * nz);
+    for (let k = 0, i = 0; k < nz; k++) for (let j = 0; j < ny; j++) for (let q = 0; q < nx; q++) F[i++] = field(lo[0] - pad + q * st, lo[1] - pad + j * st, lo[2] - pad + k * st);
+    const id = new Int32Array(nx * ny * nz).fill(-1), P = [], I = [];
+    const C = [0, 1, nx, nx + 1, nx * ny, nx * ny + 1, nx * ny + nx, nx * ny + nx + 1], E = [[0, 1], [2, 3], [4, 5], [6, 7], [0, 2], [1, 3], [4, 6], [5, 7], [0, 4], [1, 5], [2, 6], [3, 7]];
+    for (let k = 0; k < nz - 1; k++) for (let j = 0; j < ny - 1; j++) for (let q = 0; q < nx - 1; q++) {
+      const b = q + nx * (j + ny * k);
+      let m = 0;
+      for (let c = 0; c < 8; c++) if (F[b + C[c]] < 0) m |= 1 << c;
+      if (m === 0 || m === 255) continue;
+      let x = 0, y = 0, z = 0, w = 0;
+      for (let e = 0; e < 12; e++) {
+        const a = E[e][0], c = E[e][1];
+        if (((m >> a) & 1) === ((m >> c) & 1)) continue;
+        const fa = F[b + C[a]], fc = F[b + C[c]], t = fa / (fa - fc);
+        x += (a & 1) + ((c & 1) - (a & 1)) * t; y += ((a >> 1) & 1) + (((c >> 1) & 1) - ((a >> 1) & 1)) * t; z += (a >> 2) + ((c >> 2) - (a >> 2)) * t; w++;
+      }
+      id[b] = P.length / 3;
+      P.push(lo[0] - pad + (q + x / w) * st, lo[1] - pad + (j + y / w) * st, lo[2] - pad + (k + z / w) * st);
+    }
+    const quad = (a, b, c, d, f) => { if (a < 0 || b < 0 || c < 0 || d < 0) return; if (f) I.push(a, b, c, a, c, d); else I.push(a, c, b, a, d, c); };
+    const sy = nx, sz = nx * ny;
+    for (let k = 1; k < nz - 1; k++) for (let j = 1; j < ny - 1; j++) for (let q = 1; q < nx - 1; q++) {
+      const b = q + nx * (j + ny * k), s = F[b] < 0;
+      if (s !== F[b + 1] < 0) quad(id[b - sy - sz], id[b - sz], id[b], id[b - sy], s);
+      if (s !== F[b + sy] < 0) quad(id[b - 1 - sz], id[b - 1], id[b], id[b - sz], s);
+      if (s !== F[b + sz] < 0) quad(id[b - 1 - sy], id[b - sy], id[b], id[b - 1], s);
+    }
+    const V = P.length / 3, N = new Float32Array(V * 3), T4 = new Float32Array(V * 4), Fu = new Float32Array(V), h = st * 0.5;
+    for (let i = 0; i < V; i++) {
+      let x = P[i * 3], y = P[i * 3 + 1], z = P[i * 3 + 2];
+      let a = field(x + h, y, z) - field(x - h, y, z), b = field(x, y + h, z) - field(x, y - h, z), c = field(x, y, z + h) - field(x, y, z - h);
+      const l = Math.hypot(a, b, c) || 1; a /= l; b /= l; c /= l;
+      const d = field(x, y, z, true);
+      x -= a * d; y -= b * d; z -= c * d; P[i * 3] = x; P[i * 3 + 1] = y; P[i * 3 + 2] = z;
+      N.set([a, b, c], i * 3);
+      const col = tone.slice();
+      paint.forEach((p) => {
+        const e = gap(p, x, y, z) + (lump(x * 0.7, y * 0.7, z * 0.7) - 0.5) * (o.ragged == null ? 1.4 : o.ragged), t = clamp(0.5 - e / (o.edge || 1.5), 0, 1);
+        for (let j = 0; j < 3; j++) col[j] += (p.c[j] - col[j]) * t;
+      });
+      const ao = clamp(0.42 + 0.58 * field(x + a * 3.2, y + b * 3.2, z + c * 3.2) / 3.2, 0.25, 1);
+      Fu[i] = (o.bald || []).reduce((q, b) => Math.min(q, clamp(Math.hypot(x - b[0], y - b[1], z - b[2]) / b[3] - 0.45, 0.10, 1)), 1);
+      T4.set([col[0], col[1], col[2], ao], i * 4);
+    }
+    g = new THREE.InstancedBufferGeometry();
+    g.setAttribute("position", new THREE.BufferAttribute(new Float32Array(P), 3));
+    g.setAttribute("normal", new THREE.BufferAttribute(N, 3));
+    g.setAttribute("aTone", new THREE.BufferAttribute(T4, 4));
+    g.setAttribute("aFur", new THREE.BufferAttribute(Fu, 1));
+    g.setIndex(I);
+    const layers = o.len ? SHELLS : 0, sh = new Float32Array(layers + 1);
+    for (let i = 0; i <= layers; i++) sh[i] = i;
+    g.setAttribute("aShell", new THREE.InstancedBufferAttribute(sh, 1));
+    g.userData = { furry: layers > 0 };
+    g.instanceCount = layers ? LIT.uLayers.value + 1 : 1;
+    clayCache.set(key, g);
+    return g;
+  }
+
+  function fuse(top, look) {
+    top.updateMatrixWorld(true);
+    const hosts = [];
+    const walk = (host, node, bag) => node.children.slice().forEach((ch) => {
+      if (ch.isMesh) {
+        const role = ch.material.userData && ch.material.userData.role;
+        if (role && role !== "hard" && ch.geometry.userData.type) bag.push(ch);
+      } else if (ch.isGroup) { const mine = []; hosts.push([ch, mine]); walk(ch, ch, mine); }
+    });
+    const first = []; hosts.push([top, first]); walk(top, top, first);
+    hosts.forEach((h) => {
+      const host = h[0], bag = h[1];
+      if (!bag.some((m) => m.material.userData.role === "clay")) return;
+      const o = Object.assign({}, look, host.userData.look), inv = host.matrixWorld.clone().invert();
+      const prims = bag.map((m) => primOf(m, inv));
+      prims.forEach((p) => { p.p = p.p.map((v) => +v.toFixed(2)); p.s = p.s.map((v) => +v.toFixed(2)); p.r = p.r.map((v) => +v.toFixed(3)); });
+      bag.forEach((m) => host.remove(m));
+      const small = Math.max(...prims.filter((p) => p.role === "clay").map((p) => Math.max(...p.s)));
+      const g = sculpt(prims, { k: o.k || clamp(small * 0.28, 0.8, 4.2), len: o.len || 0, rough: o.rough || 0, grain: o.grain || 0.5, ribs: o.ribs || 0, rings: o.rings || 0, fine: o.fine || 1, edge: o.edge || 1.5, ragged: o.ragged, ck: o.ck, bald: o.bald });
+      const m = new THREE.Mesh(g, skinMat(o.kind, { gloss: o.gloss, len: o.len, toned: true }));
+      m.frustumCulled = false;
+      host.add(m);
+    });
+  }
+
+  const LOOKS = {
+    fur: { kind: "fur", len: 1.7, gloss: 0.12 }, bird: { kind: "feather", gloss: 0.12, rough: 0.5, grain: 0.7 }, wet: { kind: "wet", gloss: 0.75 },
+    scaly: { kind: "scale", gloss: 0.40 }, crust: { kind: "shell", gloss: 0.62, rough: 0.7, grain: 0.5 }, sleek: { kind: "fur", len: 0.7, gloss: 0.5 }, hide: { kind: "fur", len: 0.9, gloss: 0.22 }
+  };
+  const LOOK_OF = {
+    cat: ["fur", 1.5], shiba: ["fur", 1.9], corgi: ["fur", 1.9], rabbit: ["fur", 1.9], hamster: ["fur", 1.7], pig: ["hide", 0.45], redpanda: ["fur", 2.3], panda: ["fur", 2.1], fox: ["fur", 2.1], bear: ["fur", 2.2],
+    deer: ["hide", 0.9], capybara: ["fur", 1.8], hedgehog: ["fur", 1.4], squirrel: ["fur", 1.8], raccoon: ["fur", 2.1], koala: ["fur", 2.2], sloth: ["fur", 2.6], tiger: ["fur", 1.5], penguin: ["sleek", 0.6], seal: ["sleek", 0.4],
+    otter: ["fur", 1.3], whale: ["wet"], crab: ["crust"], octopus: ["wet"], axolotl: ["wet"], turtle: ["scaly"], frog: ["wet"], duck: ["bird"], chicken: ["bird"], cow: ["hide", 0.8], horse: ["hide", 0.6], sheep: ["fur", 1.2],
+    owl: ["bird"], parrot: ["bird"], unicorn: ["hide", 0.7], dino: ["scaly"], dragon: ["scaly"], phoenix: ["bird"], slime: ["wet"], bee: ["fur", 1.5], butterfly: ["fur", 1.0]
+  };
+
+  const part = (g, look) => { const h = new THREE.Group(); h.userData.look = look; g.add(h); return h; };
+  const put = (h, m, x, y, z, rx, ry, rz) => { m.position.set(x || 0, y || 0, z || 0); m.rotation.set(rx || 0, ry || 0, rz || 0); h.add(m); return m; };
+  const solid = (shape, sx, sy, sz, color, o) => { const m = new THREE.Mesh(shape, mat(color, o)); m.scale.set(sx, sy, sz); return m; };
+  const bulk = (list, material) => {
+    const P = [], N = [], T4 = [], UV = [], I = [], v = new THREE.Vector3(), nm = new THREE.Matrix3();
+    list.forEach((e) => {
+      e.m.updateMatrix(); nm.getNormalMatrix(e.m.matrix);
+      const g = e.m.geometry, base = P.length / 3, c = toLin(e.c);
+      for (let i = 0; i < g.attributes.position.count; i++) {
+        v.fromBufferAttribute(g.attributes.position, i).applyMatrix4(e.m.matrix); P.push(v.x, v.y, v.z);
+        v.fromBufferAttribute(g.attributes.normal, i).applyMatrix3(nm).normalize(); N.push(v.x, v.y, v.z);
+        T4.push(c[0], c[1], c[2], 1); UV.push(g.attributes.uv.getX(i), g.attributes.uv.getY(i));
+      }
+      for (let i = 0; i < g.index.count; i++) I.push(base + g.index.getX(i));
+    });
+    const g = new THREE.BufferGeometry();
+    g.setAttribute("position", new THREE.Float32BufferAttribute(P, 3)); g.setAttribute("normal", new THREE.Float32BufferAttribute(N, 3));
+    g.setAttribute("aTone", new THREE.Float32BufferAttribute(T4, 4)); g.setAttribute("uv", new THREE.Float32BufferAttribute(UV, 2)); g.setIndex(I);
+    return new THREE.Mesh(g, material);
+  };
+  const shapeAt = (shape, s, p, r) => { const m = new THREE.Mesh(shape); m.scale.set(s[0], s[1], s[2]); m.position.set(p[0], p[1], p[2]); m.rotation.set(r ? r[0] : 0, r ? r[1] : 0, r ? r[2] : 0); return m; };
+
+  function sheet(w, h, draw) {
+    const c = document.createElement("canvas"); c.width = w; c.height = h;
+    draw(c.getContext("2d"), w, h);
+    const t = new THREE.CanvasTexture(c); t.anisotropy = 4;
+    return t;
+  }
+  const css = (hex, k) => "rgb(" + [16, 8, 0].map((s) => Math.round(clamp(((hex >> s) & 255) * (k || 1), 0, 255))).join(",") + ")";
+  const plates = new Map();
+  function plate(key, w, h, draw) { let t = plates.get(key); if (!t) { t = sheet(w, h, draw); plates.set(key, t); } return t; }
+  const LEAF = geo("leaf", () => { const g = new THREE.PlaneGeometry(1, 1, 8, 4); const p = g.attributes.position; for (let i = 0; i < p.count; i++) { const x = p.getX(i) + 0.5; p.setXYZ(i, x, Math.sin(x * 2.4) * 0.10, -p.getY(i)); } g.computeVertexNormals(); return g; });
+
+  const RIGS = {"axolotl":{"head":[-0.0,13.47,-6.19],"fl":[8.05,8.91,-8.8],"fr":[-8.05,8.91,-8.8],"bl":[8.05,8.91,8.05],"br":[-8.05,8.91,8.05],"flk":[8.47,4.34,-10.1],"frk":[-8.47,4.34,-10.1],"blk":[8.47,4.34,8.05],"brk":[-8.47,4.34,8.05],"tail":[-0.0,10.21,9.29],"tail2":[-0.0,10.21,17.73],"earl":[12.71,20.25,-11.28],"earr":[-12.71,20.25,-11.28],"eyel":[7.63,16.35,-22.51],"eyer":[-7.63,16.35,-22.52],"size":[25.2,36.0,59.8],"bend":0.4,"gloss":0.5,"coat":16100551},"bear":{"head":[-0.0,29.05,-18.31],"fl":[6.08,15.88,-17.02],"fr":[-5.75,15.88,-16.15],"bl":[5.95,15.88,7.5],"br":[-6.91,15.88,7.59],"flk":[6.4,7.55,-17.02],"frk":[-6.05,7.55,-16.15],"blk":[6.27,7.2,8.53],"brk":[-7.28,7.2,8.61],"tail":[-0.0,24.2,16.08],"tail2":[-0.0,23.27,18.4],"earl":[9.32,39.93,-26.08],"earr":[-9.32,39.93,-26.08],"eyel":[4.82,33.48,-34.31],"eyer":[-4.04,33.48,-34.2],"size":[13.8,46.0,58.1],"bend":0.45,"coat":11826498},"bee":{"head":[-0.0,22.34,-2.79],"fl":[-0.0,20.67,-0.28],"fr":[-0.0,20.67,-0.28],"bl":[-0.0,20.67,15.06],"br":[-0.0,20.67,15.06],"flk":[-0.0,15.09,7.25],"frk":[-0.0,15.09,7.25],"blk":[-0.0,15.09,7.25],"brk":[-0.0,15.09,7.25],"tail":[-0.0,8.39,12.27],"tail2":[-0.0,8.39,13.53],"earl":[-0.0,22.34,-2.79],"earr":[-0.0,22.34,-2.79],"eyel":[5.39,28.38,-17.07],"eyer":[-5.39,28.38,-17.09],"m0":[-6.7,27.36,2.23],"m1":[6.7,27.36,2.23],"size":[26.0,44.0,35.2],"bend":0.55,"limbs":[["wing",0],["wing",0]],"nolegs":1,"noears":1,"coat":16777126},"butterfly":{"head":[-0.0,20.98,0.0],"fl":[-0.0,22.74,-8.81],"fr":[-0.0,22.74,-8.81],"bl":[-0.0,22.74,8.81],"br":[-0.0,22.74,8.81],"flk":[-0.0,16.86,0.0],"frk":[-0.0,16.86,0.0],"blk":[-0.0,16.86,0.0],"brk":[-0.0,16.86,0.0],"tail":[-0.0,22.74,17.63],"tail2":[-0.0,22.74,18.95],"earl":[-0.0,20.98,0.0],"earr":[-0.0,20.98,0.0],"eyel":[4.46,25.87,-7.47],"eyer":[-4.46,25.87,-7.49],"m0":[-7.05,22.74,2.64],"m1":[7.05,22.74,2.64],"size":[30.5,46.0,22.2],"bend":0.55,"limbs":[["wing",0],["wing",0]],"nolegs":1,"noears":1,"coat":12872400},"capybara":{"head":[-0.0,30.63,-16.25],"fl":[6.75,12.49,-16.31],"fr":[-6.69,12.49,-16.5],"bl":[6.46,13.79,7.19],"br":[-6.53,13.79,7.05],"flk":[7.1,5.69,-17.61],"frk":[-7.04,5.69,-17.8],"blk":[6.8,5.69,7.66],"brk":[-6.88,5.69,7.52],"tail":[-0.0,22.21,13.6],"tail2":[-0.0,22.21,15.35],"earl":[6.65,40.97,-20.68],"earr":[-6.65,40.97,-20.68],"eyel":[6.87,38.98,-29.54],"eyer":[-6.87,38.98,-29.54],"size":[13.8,46.0,55.4],"bend":0.55,"coat":13538900},"cat":{"head":[-0.0,25.31,-13.87],"fl":[4.76,13.9,-16.48],"fr":[-7.64,13.9,-11.82],"bl":[4.94,13.9,8.59],"br":[-7.16,13.9,8.65],"flk":[5.01,6.3,-18.39],"frk":[-8.04,6.3,-13.23],"blk":[5.2,6.68,10.0],"brk":[-7.54,6.68,10.06],"tail":[1.52,24.93,13.14],"tail2":[1.4,29.3,25.62],"earl":[8.37,37.44,-22.32],"earr":[-8.28,37.86,-20.58],"eyel":[5.32,31.42,-28.88],"eyer":[-4.2,32.25,-29.82],"size":[13.5,44.0,66.0],"bend":0.6,"coat":14713679},"chicken":{"head":[-0.0,27.69,-8.21],"fl":[-0.0,25.64,-3.69],"fr":[-0.0,25.64,-3.69],"bl":[-0.0,25.64,8.62],"br":[-0.0,25.64,8.62],"flk":[-0.0,20.51,2.46],"frk":[-0.0,20.51,2.46],"blk":[-0.0,20.51,2.46],"brk":[-0.0,20.51,2.46],"tail":[-0.0,26.67,11.49],"tail2":[-0.0,28.26,15.08],"earl":[-0.0,27.69,-8.21],"earr":[-0.0,27.69,-8.21],"eyel":[4.8,37.72,-17.89],"eyer":[-4.8,37.72,-17.89],"m0":[-5.9,8.71,-4.1],"m1":[5.9,8.71,-4.1],"m2":[-8.72,25.64,-5.74],"m3":[8.72,25.64,-5.74],"size":[17.3,50.0,47.2],"bend":0.55,"limbs":[["leg",0],["leg",3.14159],["wing",0],["wing",0]],"nolegs":1,"noears":1,"coat":16777209},"corgi":{"head":[-0.0,23.35,-20.59],"fl":[5.2,13.61,-18.91],"fr":[-6.87,13.61,-17.06],"bl":[4.84,13.61,6.89],"br":[-5.07,13.61,6.95],"flk":[5.47,6.78,-19.82],"frk":[-7.23,6.78,-17.97],"blk":[5.1,6.78,8.19],"brk":[-5.33,6.78,8.25],"tail":[-0.0,22.7,5.79],"tail2":[-0.0,23.69,9.76],"earl":[7.91,34.27,-28.34],"earr":[-10.67,34.27,-21.9],"eyel":[2.66,29.76,-35.53],"eyer":[-6.1,29.39,-34.83],"size":[17.2,45.0,57.1],"bend":0.5,"coat":15116122},"cow":{"head":[-0.0,32.08,-20.3],"fl":[3.46,17.6,-16.66],"fr":[-8.37,17.6,-15.99],"bl":[4.37,18.29,5.29],"br":[-6.62,18.29,5.08],"flk":[3.64,10.02,-17.16],"frk":[-8.81,10.02,-16.49],"blk":[4.6,10.71,6.78],"brk":[-6.97,10.71,6.57],"tail":[-1.38,36.9,7.99],"tail2":[-1.24,36.57,11.32],"earl":[6.38,42.99,-32.36],"earr":[-8.47,42.99,-27.25],"eyel":[6.71,38.17,-32.63],"eyer":[-8.0,37.54,-34.77],"size":[18.8,52.0,63.4],"bend":0.8,"coat":8750212},"crab":{"head":[-0.0,19.95,-5.45],"fl":[-0.0,19.95,-8.17],"fr":[-0.0,19.95,-8.17],"bl":[-0.0,19.95,5.45],"br":[-0.0,19.95,5.45],"flk":[-0.0,14.5,-1.09],"frk":[-0.0,14.5,-1.09],"blk":[-0.0,14.5,-1.09],"brk":[-0.0,14.5,-1.09],"tail":[-0.0,19.95,11.99],"tail2":[-0.0,19.95,13.21],"earl":[-0.0,19.95,-5.45],"earr":[-0.0,19.95,-5.45],"eyel":[5.99,33.73,0.86],"eyer":[-5.99,33.73,0.87],"m0":[-13.62,9.59,-10.02],"m1":[-13.62,9.59,-4.3],"m2":[-13.62,9.59,-0.69],"m3":[-13.62,9.59,7.33],"m4":[-16.89,18.31,-1.96],"m5":[13.62,9.59,-10.02],"m6":[13.62,9.59,-4.3],"m7":[13.62,9.59,-0.69],"m8":[13.62,9.59,7.33],"m9":[16.89,18.31,-1.96],"size":[30.3,40.0,30.0],"bend":0.55,"limbs":[["leg",0],["leg",3.14159],["leg",0],["leg",3.14159],["tent",0],["leg",3.14159],["leg",0],["leg",3.14159],["leg",0],["tent",0]],"nolegs":1,"nohead":1,"noears":1,"gloss":0.5,"coat":14952215},"deer":{"head":[-0.0,33.32,-14.47],"fl":[2.61,18.95,-11.4],"fr":[-6.98,18.95,-11.41],"bl":[1.8,21.25,5.03],"br":[-7.38,21.25,2.56],"flk":[2.75,10.32,-11.4],"frk":[-7.35,10.32,-11.41],"blk":[1.89,11.47,10.53],"brk":[-7.77,11.47,7.49],"tail":[-1.73,28.15,7.95],"tail2":[-1.73,29.53,11.3],"earl":[7.23,46.21,-18.23],"earr":[-7.0,46.21,-13.37],"eyel":[5.63,41.05,-22.18],"eyer":[-4.23,41.05,-23.46],"size":[13.9,60.0,44.3],"bend":0.9,"coat":12809034},"dino":{"head":[-0.0,35.36,-16.71],"fl":[6.23,13.63,-9.72],"fr":[-6.27,13.63,-9.7],"bl":[6.51,13.63,7.04],"br":[-6.58,13.63,7.03],"flk":[6.56,6.89,-9.72],"frk":[-6.6,6.89,-9.7],"blk":[6.86,6.89,7.73],"brk":[-6.93,6.89,7.72],"tail":[-0.0,17.38,10.86],"tail2":[-0.0,17.38,20.47],"earl":[-0.0,35.36,-16.71],"earr":[-0.0,35.36,-16.71],"eyel":[8.69,51.75,-28.74],"eyer":[-8.7,51.75,-28.74],"size":[11.5,60.0,78.5],"bend":0.5,"noears":1,"gloss":0.35,"coat":5091450},"dragon":{"head":[-0.0,25.79,-6.77],"fl":[6.88,14.85,-11.52],"fr":[-6.81,14.85,-11.55],"bl":[6.94,14.85,10.42],"br":[-6.93,14.85,10.5],"flk":[7.24,7.55,-11.52],"frk":[-7.16,7.55,-11.55],"blk":[7.31,7.55,11.79],"brk":[-7.29,7.55,11.87],"tail":[-0.0,14.85,15.86],"tail2":[-0.0,14.85,27.03],"earl":[13.08,42.96,-10.86],"earr":[-13.08,42.96,-10.86],"eyel":[8.17,36.66,-21.9],"eyer":[-8.17,36.66,-21.9],"m0":[-8.39,25.79,-1.97],"m1":[8.39,25.79,-1.97],"size":[33.1,58.0,73.9],"bend":0.5,"limbs":[["wing",0],["wing",0]],"gloss":0.35,"natural":"jade","coat":8176819},"duck":{"head":[-0.0,25.3,-5.72],"fl":[-0.0,23.87,-4.01],"fr":[-0.0,23.87,-4.01],"bl":[-0.0,23.87,6.29],"br":[-0.0,23.87,6.29],"flk":[-0.0,19.1,1.14],"frk":[-0.0,19.1,1.14],"blk":[-0.0,19.1,1.14],"brk":[-0.0,19.1,1.14],"tail":[-0.0,20.05,11.45],"tail2":[-0.0,20.05,13.25],"earl":[-0.0,25.3,-5.72],"earr":[-0.0,25.3,-5.72],"eyel":[5.41,35.48,-12.95],"eyer":[-5.41,35.48,-12.94],"m0":[-4.77,9.09,-3.32],"m1":[4.77,9.09,-3.32],"m2":[-8.58,22.44,-5.72],"m3":[8.58,22.44,-5.72],"size":[15.7,46.0,41.4],"bend":0.55,"limbs":[["leg",0],["leg",3.14159],["wing",0],["wing",0]],"nolegs":1,"noears":1,"coat":16777042},"fox":{"head":[-0.0,23.17,-13.26],"fl":[5.56,14.46,-10.88],"fr":[-5.13,14.46,-10.88],"bl":[5.99,15.26,7.17],"br":[-5.56,15.26,7.17],"flk":[5.56,7.34,-12.24],"frk":[-5.39,7.34,-12.24],"blk":[5.99,7.73,10.91],"brk":[-5.99,7.73,10.91],"tail":[-0.0,18.42,11.59],"tail2":[-0.0,15.4,23.68],"earl":[7.3,35.12,-17.86],"earr":[-8.2,35.12,-15.96],"eyel":[5.58,28.23,-27.27],"eyer":[-4.51,28.23,-26.59],"size":[14.1,46.0,71.6],"bend":1,"coat":15696198},"frog":{"head":[-0.0,23.75,-9.96],"fl":[11.96,17.98,-10.49],"fr":[-11.96,17.98,-10.49],"bl":[15.94,11.17,6.4],"br":[-15.94,11.17,6.4],"flk":[12.59,9.07,-11.54],"frk":[-12.59,9.07,-11.54],"blk":[16.78,5.4,5.56],"brk":[-16.78,5.4,5.56],"tail":[-0.0,19.56,7.66],"tail2":[-0.0,19.56,8.84],"earl":[-0.0,23.75,-9.96],"earr":[-0.0,23.75,-9.96],"eyel":[10.19,35.04,-22.37],"eyer":[-10.19,35.04,-22.36],"size":[21.5,40.0,49.5],"bend":0.4,"noears":1,"gloss":0.55,"coat":6599978},"hamster":{"head":[-0.0,19.47,-7.37],"fl":[4.87,8.57,-9.94],"fr":[-4.87,8.57,-9.94],"bl":[10.05,8.57,3.36],"br":[-10.05,8.57,3.36],"flk":[5.13,4.08,-11.86],"frk":[-5.13,4.08,-11.86],"blk":[10.58,3.44,2.17],"brk":[-10.58,3.44,2.17],"tail":[-0.0,6.64,14.09],"tail2":[-0.0,6.64,16.97],"earl":[8.62,28.08,-12.4],"earr":[-8.62,28.08,-12.4],"eyel":[6.09,24.85,-19.86],"eyer":[-6.09,24.85,-19.86],"size":[15.0,34.0,45.8],"bend":0.5,"coat":16697461},"hedgehog":{"head":[-0.0,18.16,-13.02],"fl":[6.69,8.42,-10.36],"fr":[-6.68,8.42,-10.33],"bl":[4.99,8.42,4.63],"br":[-4.49,8.42,4.04],"flk":[7.04,4.12,-10.8],"frk":[-7.03,4.12,-10.78],"blk":[5.25,3.84,5.07],"brk":[-4.73,3.84,4.48],"tail":[-0.0,12.43,15.59],"tail2":[-0.0,12.43,17.14],"earl":[10.27,23.3,-14.94],"earr":[-10.27,23.3,-14.94],"eyel":[5.97,21.31,-24.73],"eyer":[-5.97,21.31,-24.72],"size":[19.0,36.0,50.6],"bend":0.55,"coat":10121540},"horse":{"head":[-0.0,37.49,-16.61],"fl":[4.92,19.15,-14.81],"fr":[-4.82,19.15,-14.84],"bl":[4.86,20.61,6.17],"br":[-4.77,20.61,6.21],"flk":[5.18,11.08,-14.81],"frk":[-5.08,11.08,-14.84],"blk":[5.12,11.81,8.34],"brk":[-5.02,11.81,8.38],"tail":[-0.0,31.62,9.45],"tail2":[-0.0,31.62,12.78],"earl":[5.91,52.96,-24.8],"earr":[-5.91,52.96,-24.8],"eyel":[6.53,44.95,-28.89],"eyer":[-6.51,44.95,-28.89],"size":[9.0,60.0,64.6],"bend":0.8,"coat":13991220},"koala":{"head":[-0.0,24.25,-7.55],"fl":[5.6,14.93,-11.91],"fr":[-5.32,14.93,-12.06],"bl":[6.57,13.28,7.63],"br":[-6.26,13.28,7.49],"flk":[5.9,7.25,-11.36],"frk":[-5.6,7.25,-11.52],"blk":[6.91,6.15,8.48],"brk":[-6.59,6.15,8.34],"tail":[-0.0,11.64,15.55],"tail2":[-0.0,11.64,16.79],"earl":[9.79,38.07,-8.7],"earr":[-9.79,38.07,-8.7],"eyel":[6.05,32.02,-19.07],"eyer":[-6.05,32.02,-19.14],"size":[22.2,46.0,42.3],"bend":0.55,"coat":12106435},"octopus":{"head":[1.08,13.8,1.63],"fl":[-0.0,20.31,-8.13],"fr":[-0.0,20.31,-8.13],"bl":[-0.0,20.31,6.83],"br":[-0.0,20.31,6.83],"flk":[-0.0,14.88,0.0],"frk":[-0.0,14.88,0.0],"blk":[-0.0,14.88,0.0],"brk":[-0.0,14.88,0.0],"tail":[-0.0,20.31,13.34],"tail2":[-0.0,20.31,14.56],"earl":[1.08,13.8,1.63],"earr":[1.08,13.8,1.63],"eyel":[8.6,23.94,-10.56],"eyer":[-5.6,23.94,-11.15],"m0":[2.98,8.38,7.06],"m1":[-3.5,8.38,5.91],"m2":[-5.96,8.38,1.87],"m3":[-4.52,8.38,-2.65],"m4":[-1.53,8.38,-4.92],"m5":[3.92,8.38,-4.83],"m6":[7.42,8.38,-1.47],"m7":[7.04,8.38,4.64],"size":[30.2,42.0,57.5],"bend":0.55,"limbs":[["tent",0],["tent",0],["tent",0],["tent",0],["tent",0],["tent",0],["tent",0],["tent",0]],"nolegs":1,"noears":1,"gloss":0.55,"coat":16753358},"otter":{"head":[-0.0,21.94,-14.62],"fl":[4.96,9.92,-11.34],"fr":[-4.5,9.92,-10.59],"bl":[4.6,9.92,3.15],"br":[-4.94,9.92,2.5],"flk":[5.22,4.28,-12.96],"frk":[-4.74,4.28,-12.22],"blk":[4.84,4.28,2.61],"brk":[-5.2,4.28,1.96],"tail":[-0.0,10.67,8.1],"tail2":[-0.0,8.96,16.66],"earl":[8.62,30.51,-24.15],"earr":[-5.51,32.22,-20.53],"eyel":[7.39,30.51,-32.26],"eyer":[-2.07,31.53,-34.25],"size":[13.2,38.0,66.6],"bend":0.55,"coat":10383176},"owl":{"head":[-0.0,24.89,0.0],"fl":[-0.0,24.89,-7.28],"fr":[-0.0,24.89,-7.28],"bl":[-0.0,24.89,5.82],"br":[-0.0,24.89,5.82],"flk":[-0.0,20.04,0.0],"frk":[-0.0,20.04,0.0],"blk":[-0.0,20.04,0.0],"brk":[-0.0,20.04,0.0],"tail":[-0.0,7.43,9.31],"tail2":[-0.0,6.2,10.55],"earl":[11.88,46.17,-1.48],"earr":[-11.88,46.17,-1.48],"eyel":[6.78,35.28,-12.34],"eyer":[-6.78,35.28,-12.49],"m0":[-6.31,3.06,-4.85],"m1":[6.31,3.06,-4.85],"m2":[-14.55,23.44,-0.97],"m3":[14.55,23.44,-0.97],"size":[19.1,50.0,32.3],"bend":0.55,"limbs":[["leg",0],["leg",3.14159],["wing",0],["wing",0]],"nolegs":1,"coat":11825733},"panda":{"head":[-0.0,27.53,-11.32],"fl":[8.78,17.96,-11.88],"fr":[-8.78,17.96,-11.88],"bl":[9.51,17.28,7.24],"br":[-9.51,17.28,7.24],"flk":[9.25,9.76,-11.88],"frk":[-9.25,9.76,-11.88],"blk":[10.01,9.41,10.52],"brk":[-10.01,9.41,10.52],"tail":[-0.0,22.06,12.74],"tail2":[-0.0,22.06,15.81],"earl":[9.77,39.18,-16.96],"earr":[-9.77,39.18,-16.96],"eyel":[5.86,29.48,-28.36],"eyer":[-5.86,29.48,-28.36],"size":[18.0,46.0,54.4],"bend":0.42,"coat":7039077},"parrot":{"head":[-0.0,27.88,-6.24],"fl":[-0.0,25.38,-0.62],"fr":[-0.0,25.38,-0.62],"bl":[-0.0,25.38,16.41],"br":[-0.0,25.38,16.41],"flk":[-0.0,19.14,7.8],"frk":[-0.0,19.14,7.8],"blk":[-0.0,19.14,7.8],"brk":[-0.0,19.14,7.8],"tail":[-0.0,9.78,14.54],"tail2":[-0.0,8.46,21.15],"earl":[-0.0,27.88,-6.24],"earr":[-0.0,27.88,-6.24],"eyel":[7.34,38.5,-16.8],"eyer":[-6.99,38.78,-16.92],"m0":[-6.24,5.73,-6.24],"m1":[6.24,5.73,-6.24],"m2":[-10.3,26.01,-6.86],"m3":[10.3,26.01,-6.86],"size":[16.0,50.0,57.6],"bend":0.55,"limbs":[["leg",0],["leg",3.14159],["wing",0],["wing",0]],"nolegs":1,"noears":1,"coat":9823323},"penguin":{"head":[-0.0,26.95,0.0],"fl":[-0.0,24.27,2.68],"fr":[-0.0,24.27,2.68],"bl":[-0.0,24.27,18.73],"br":[-0.0,24.27,18.73],"flk":[-0.0,18.92,10.7],"frk":[-0.0,18.92,10.7],"blk":[-0.0,18.92,10.7],"brk":[-0.0,18.92,10.7],"tail":[-0.0,7.15,11.77],"tail2":[-0.0,7.15,13.7],"earl":[-0.0,26.95,0.0],"earr":[-0.0,26.95,0.0],"eyel":[6.35,35.91,-11.35],"eyer":[-6.35,35.91,-11.34],"m0":[-7.49,4.48,-5.35],"m1":[7.49,4.48,-5.35],"m2":[-10.97,24.01,-1.61],"m3":[10.97,24.01,-1.61],"size":[20.2,50.0,35.3],"bend":0.55,"limbs":[["leg",0],["leg",3.14159],["wing",0],["wing",0]],"nolegs":1,"noears":1,"coat":3422281},"phoenix":{"head":[-0.0,24.97,0.0],"fl":[-0.0,27.04,-7.74],"fr":[-0.0,27.04,-7.74],"bl":[-0.0,27.04,7.74],"br":[-0.0,27.04,7.74],"flk":[-0.0,21.88,0.0],"frk":[-0.0,21.88,0.0],"blk":[-0.0,21.88,0.0],"brk":[-0.0,21.88,0.0],"tail":[-0.0,14.14,7.74],"tail2":[-0.0,13.34,10.41],"earl":[-0.0,24.97,0.0],"earr":[-0.0,24.97,0.0],"eyel":[6.71,33.67,-11.45],"eyer":[-6.71,33.67,-11.49],"m0":[-5.68,5.88,0.0],"m1":[5.68,5.88,0.0],"m2":[-8.77,21.88,2.06],"m3":[8.77,21.88,2.06],"size":[22.9,54.0,34.6],"bend":0.55,"limbs":[["leg",0],["leg",3.14159],["wing",0],["wing",0]],"nolegs":1,"noears":1,"coat":16732433},"pig":{"head":[-0.0,22.77,-16.0],"fl":[6.45,12.53,-14.97],"fr":[-6.61,12.53,-14.94],"bl":[5.37,13.17,6.65],"br":[-5.38,13.17,6.61],"flk":[6.79,6.14,-15.44],"frk":[-6.96,6.14,-15.41],"blk":[5.65,6.78,9.02],"brk":[-5.66,6.78,8.98],"tail":[-0.0,25.97,11.46],"tail2":[-0.0,25.97,13.76],"earl":[8.6,34.95,-23.17],"earr":[-8.6,34.95,-23.17],"eyel":[6.78,30.15,-29.61],"eyer":[-6.76,30.15,-29.61],"size":[19.4,41.0,57.2],"bend":0.6,"coat":16767193},"rabbit":{"head":[-0.0,23.94,-9.4],"fl":[4.59,12.23,-12.72],"fr":[-4.44,12.23,-12.79],"bl":[4.89,12.85,9.62],"br":[-4.27,12.85,9.04],"flk":[4.83,5.15,-13.95],"frk":[-4.68,5.15,-14.03],"blk":[5.14,4.22,8.56],"brk":[-4.5,4.22,7.98],"tail":[-0.0,9.77,19.75],"tail2":[-0.0,9.77,22.52],"earl":[4.14,34.99,-9.4],"earr":[-4.14,34.99,-9.4],"eyel":[6.23,29.05,-20.66],"eyer":[-6.21,29.05,-20.66],"size":[11.4,48.0,54.7],"bend":0.5,"natural":"brown","coat":15907199},"raccoon":{"head":[-0.0,26.53,-10.99],"fl":[3.54,14.3,-11.71],"fr":[-6.99,14.3,-11.6],"bl":[5.69,14.3,8.53],"br":[-8.2,14.3,10.66],"flk":[3.72,5.88,-12.48],"frk":[-7.36,5.88,-12.36],"blk":[5.99,6.65,10.51],"brk":[-8.63,6.65,12.64],"tail":[-0.0,18.12,16.63],"tail2":[-0.0,19.18,25.45],"earl":[9.18,38.53,-23.05],"earr":[-8.48,38.53,-14.72],"eyel":[5.21,32.44,-27.35],"eyer":[-3.26,32.44,-28.5],"size":[16.1,45.0,71.1],"bend":0.55,"coat":10064266},"redpanda":{"head":[-0.0,23.06,-12.1],"fl":[6.8,14.01,-10.66],"fr":[-6.52,14.01,-10.61],"bl":[6.53,14.01,8.24],"br":[-6.44,14.01,8.35],"flk":[7.16,6.19,-12.15],"frk":[-6.86,6.19,-12.09],"blk":[6.87,6.6,10.47],"brk":[-6.78,6.6,10.57],"tail":[-0.0,17.3,16.04],"tail2":[-0.0,14.46,26.15],"earl":[10.38,35.25,-23.45],"earr":[-13.77,35.25,-17.29],"eyel":[4.29,27.93,-30.97],"eyer":[-6.07,27.93,-30.3],"size":[18.7,43.0,75.1],"bend":0.5,"coat":13395758},"seal":{"head":[-0.0,25.31,-19.69],"fl":[-0.0,21.67,-14.26],"fr":[-0.0,21.67,-14.26],"bl":[-0.0,21.67,-0.7],"br":[-0.0,21.67,-0.7],"flk":[-0.0,14.38,-7.48],"frk":[-0.0,14.38,-7.48],"blk":[-0.0,14.38,-7.48],"brk":[-0.0,14.38,-7.48],"tail":[-0.0,12.92,4.72],"tail2":[-0.0,12.92,9.32],"earl":[-0.0,25.31,-19.69],"earr":[-0.0,25.31,-19.69],"eyel":[7.75,34.43,-35.84],"eyer":[-4.25,34.53,-38.09],"m0":[-12.25,14.38,-18.78],"m1":[12.25,14.38,-18.78],"size":[31.3,40.0,63.9],"bend":0.55,"limbs":[["wing",0],["wing",0]],"nolegs":1,"noears":1,"coat":11843510},"sheep":{"head":[-0.0,28.52,-11.9],"fl":[4.62,15.04,-12.95],"fr":[-4.36,15.04,-13.2],"bl":[4.67,15.04,6.99],"br":[-4.53,15.04,6.97],"flk":[4.87,8.01,-13.54],"frk":[-4.59,8.01,-13.79],"blk":[4.92,8.01,7.88],"brk":[-4.77,8.01,7.86],"tail":[-0.0,25.59,9.48],"tail2":[-0.0,25.59,11.46],"earl":[8.47,38.37,-17.35],"earr":[-7.55,38.37,-15.1],"eyel":[5.67,36.19,-24.66],"eyer":[-5.14,36.19,-25.76],"size":[17.4,48.0,47.7],"bend":0.55,"coat":16774887},"shiba":{"head":[-0.0,30.11,-21.11],"fl":[4.45,15.26,-16.92],"fr":[-6.93,15.26,-16.51],"bl":[8.35,15.26,5.94],"br":[-5.51,15.26,6.31],"flk":[4.69,7.84,-18.29],"frk":[-7.3,7.84,-17.89],"blk":[8.79,8.15,9.48],"brk":[-5.8,8.15,9.99],"tail":[-0.0,28.25,8.18],"tail2":[-0.0,31.4,8.56],"earl":[6.95,40.5,-27.74],"earr":[-6.36,41.19,-20.5],"eyel":[4.91,34.95,-31.11],"eyer":[-3.47,35.37,-31.77],"size":[12.1,47.0,52.9],"bend":0.8,"coat":13997131},"slime":{"head":[-0.0,6.01,0.0],"fl":[-0.0,20.05,-3.51],"fr":[-0.0,20.05,-3.51],"bl":[-0.0,20.05,15.79],"br":[-0.0,20.05,15.79],"flk":[-0.0,13.03,6.32],"frk":[-0.0,13.03,6.32],"blk":[-0.0,13.03,6.32],"brk":[-0.0,13.03,6.32],"tail":[-0.0,7.41,20.22],"tail2":[-0.0,7.41,24.01],"earl":[14.04,29.87,2.11],"earr":[-14.04,29.87,2.11],"eyel":[8.14,20.75,-22.62],"eyer":[-8.14,20.75,-22.62],"size":[27.5,40.0,64.4],"bend":0.55,"nolegs":1,"gloss":0.75,"coat":9433586},"sloth":{"head":[-0.0,28.15,-13.65],"fl":[5.15,19.16,-15.01],"fr":[-10.17,19.16,-11.22],"bl":[7.39,11.55,8.7],"br":[-9.36,11.55,9.64],"flk":[5.42,8.78,-19.85],"frk":[-10.7,8.78,-15.37],"blk":[7.78,4.63,8.7],"brk":[-9.85,4.63,9.64],"tail":[-0.0,12.24,17.1],"tail2":[-0.0,10.37,19.59],"earl":[-0.0,28.15,-13.65],"earr":[-0.0,28.15,-13.65],"eyel":[5.6,34.65,-30.73],"eyer":[-5.6,34.65,-30.75],"size":[16.9,46.0,62.0],"bend":0.55,"noears":1,"coat":10388587},"squirrel":{"head":[-0.0,28.17,-10.12],"fl":[5.74,15.75,-11.53],"fr":[-7.97,15.75,-11.51],"bl":[7.31,15.06,8.07],"br":[-9.57,15.06,7.33],"flk":[6.04,7.47,-11.53],"frk":[-8.39,7.47,-11.51],"blk":[7.69,6.78,9.22],"brk":[-10.08,6.78,8.49],"tail":[2.07,17.82,13.64],"tail2":[1.97,22.7,27.56],"earl":[6.95,39.76,-16.3],"earr":[-6.95,39.76,-16.3],"eyel":[6.8,32.04,-22.95],"eyer":[-7.73,32.04,-23.33],"size":[15.6,50.0,63.8],"bend":0.55,"coat":16744246},"tiger":{"head":[-0.0,26.34,-11.56],"fl":[4.75,13.9,-13.22],"fr":[-6.85,13.9,-11.46],"bl":[4.14,13.9,9.26],"br":[-6.67,13.9,10.61],"flk":[5.0,6.9,-14.0],"frk":[-7.21,6.9,-12.22],"blk":[4.36,6.9,11.87],"brk":[-7.02,6.9,13.22],"tail":[-0.0,20.89,15.87],"tail2":[-0.0,17.52,25.53],"earl":[9.83,39.59,-19.68],"earr":[-9.83,39.59,-19.68],"eyel":[6.67,33.09,-26.53],"eyer":[-4.53,33.09,-28.29],"size":[14.6,45.0,70.7],"bend":0.6,"coat":16745533},"turtle":{"head":[-0.0,18.14,-15.0],"fl":[10.9,11.27,-12.77],"fr":[-11.0,11.27,-12.89],"bl":[10.24,9.89,9.17],"br":[-10.24,9.89,9.15],"flk":[11.48,5.77,-13.99],"frk":[-11.58,5.77,-14.1],"blk":[10.78,5.77,12.8],"brk":[-10.78,5.77,12.78],"tail":[-0.0,9.89,15.86],"tail2":[-0.0,9.66,18.23],"earl":[-0.0,18.14,-15.0],"earr":[-0.0,18.14,-15.0],"eyel":[8.17,34.48,-32.24],"eyer":[-8.17,34.48,-32.27],"size":[19.3,42.0,63.1],"bend":0.4,"noears":1,"gloss":0.4,"coat":10385169},"unicorn":{"head":[-0.0,32.73,-8.5],"fl":[5.04,17.81,-12.54],"fr":[-4.92,17.81,-12.4],"bl":[5.5,17.81,9.59],"br":[-5.59,17.81,9.58],"flk":[5.31,9.61,-12.54],"frk":[-5.18,9.61,-12.4],"blk":[5.79,9.61,12.16],"brk":[-5.89,9.61,12.14],"tail":[-0.0,28.25,12.66],"tail2":[-0.0,29.15,18.64],"earl":[9.19,51.1,-15.19],"earr":[-9.19,51.1,-15.19],"eyel":[8.35,40.49,-25.09],"eyer":[-8.35,40.49,-25.04],"size":[13.7,62.0,70.7],"bend":0.8,"coat":16763391},"whale":{"head":[-0.0,16.3,-5.1],"fl":[-0.0,19.48,-9.57],"fr":[-0.0,19.48,-9.57],"bl":[-0.0,19.48,7.22],"br":[-0.0,19.48,7.22],"flk":[-0.0,13.11,-0.82],"frk":[-0.0,13.11,-0.82],"blk":[-0.0,13.11,-0.82],"brk":[-0.0,13.11,-0.82],"tail":[-0.0,19.48,9.9],"tail2":[-0.0,21.73,17.02],"earl":[-0.0,16.3,-5.1],"earr":[-0.0,16.3,-5.1],"eyel":[13.22,18.46,-17.95],"eyer":[-13.23,18.46,-17.95],"m0":[-12.44,9.92,-5.1],"m1":[12.44,9.92,-5.1],"size":[27.5,38.0,61.8],"bend":0.55,"limbs":[["wing",0],["wing",0]],"nolegs":1,"noears":1,"gloss":0.55,"coat":3572177}};
+  const PET_BASE = (document.currentScript && document.currentScript.src || "js/critters.js").replace(/critters\.js.*$/, "pets/");
+  const PET_VER = (/[?&]v=([\w.-]+)/.exec(document.currentScript && document.currentScript.src || "") || [])[1];
+  const pets = new Map();
+  function fetchPet(id) {
+    let p = pets.get(id);
+    if (p) return p;
+    p = new Promise((ok, no) => {
+      const s = document.createElement("script");
+      s.src = PET_BASE + id + ".js" + (PET_VER ? "?v=" + PET_VER : "");
+      s.onload = () => { const d = window.KUJU_PETS && window.KUJU_PETS[id]; if (d) unpackPet(d).then(ok, no); else no(new Error("ไฟล์ " + id + ".js ไม่มีข้อมูลสัตว์")); };
+      s.onerror = () => no(new Error("โหลดไฟล์ " + s.src + " ไม่ได้"));
+      document.head.appendChild(s);
+    });
+    pets.set(id, p);
+    p.catch(() => pets.delete(id));
+    return p;
+  }
+  function unpackPet(d) {
+    const raw = (t) => { const b = atob(t), a = new Uint8Array(b.length); for (let i = 0; i < b.length; i++) a[i] = b.charCodeAt(i); return a.buffer; };
+    const g = new THREE.InstancedBufferGeometry(), q = new Int16Array(raw(d.p)), P = new Float32Array(q.length);
+    for (let i = 0; i < q.length; i++) P[i] = q[i] * d.s;
+    const t = new Uint8Array(raw(d.t)), n = t.length / 4, T4 = new Float32Array(t.length), Fu = new Float32Array(n);
+    for (let i = 0; i < n; i++) { T4[i * 4] = t[i * 4] / 255; T4[i * 4 + 1] = t[i * 4 + 1] / 255; T4[i * 4 + 3] = t[i * 4 + 3] / 255; Fu[i] = t[i * 4 + 2] / 127.5; }
+    g.setAttribute("position", new THREE.BufferAttribute(P, 3));
+    const nq = new Int8Array(raw(d.n)), N = new Float32Array(nq.length); for (let i = 0; i < nq.length; i++) N[i] = nq[i] / 127;
+    g.setAttribute("normal", new THREE.BufferAttribute(N, 3));
+    g.setAttribute("uv", new THREE.BufferAttribute(new Uint16Array(raw(d.u)), 2, true));
+    g.setAttribute("aTone", new THREE.BufferAttribute(T4, 4)); g.setAttribute("aFur", new THREE.BufferAttribute(Fu, 1));
+    g.setAttribute("skinIndex", new THREE.BufferAttribute(new Uint8Array(raw(d.j)), 4)); g.setAttribute("skinWeight", new THREE.BufferAttribute(new Uint8Array(raw(d.w)), 4, true));
+    g.setIndex(new THREE.BufferAttribute(new Uint16Array(raw(d.i)), 1));
+    const sh = new Float32Array(SHELLS + 1); for (let i = 0; i <= SHELLS; i++) sh[i] = i;
+    g.setAttribute("aShell", new THREE.InstancedBufferAttribute(sh, 1));
+    g.userData = { furry: true }; g.instanceCount = LIT.uLayers.value + 1;
+    clayCache.set(g.uuid, g);
+    return new Promise((ok, no) => {
+      const im = new Image();
+      im.onload = () => { const map = new THREE.Texture(im); map.generateMipmaps = true; map.minFilter = THREE.LinearMipmapLinearFilter; map.anisotropy = 4; map.needsUpdate = true; ok({ geometry: g, map: map }); };
+      im.onerror = () => no(new Error("อ่านภาพผิวสัตว์ไม่ได้"));
+      im.src = d.m;
+    });
+  }
+  function buildPet(spec, variant, onMiss) {
+    const J = RIGS[spec.id], look = LOOK_OF[spec.id] || ["fur", 1.6], grow = 1.14, up = grow / (spec.scale || 1);
+    const root = new THREE.Group(), tilt = new THREE.Group(), bob = new THREE.Group(), yaw = new THREE.Group();
+    tilt.rotation.x = TILT; root.add(tilt);
+    const shadow = new THREE.Mesh(DISC, flatMat(0x120a18, 0.45));
+    shadow.rotation.x = -Math.PI / 2; shadow.position.y = 0.4;
+    tilt.add(shadow); tilt.add(bob); bob.add(yaw);
+    const squish = new THREE.Group(), own = new THREE.Group(); own.scale.setScalar(up); yaw.add(squish); squish.add(own);
+    const joint = (k, host, base) => { const g = new THREE.Group(), p = J[k], b = base ? J[base] : [0, 0, 0]; g.position.set(p[0] - b[0], p[1] - b[1], p[2] - b[2]); host.add(g); return g; };
+    const body = new THREE.Group(); own.add(body);
+    const head = joint("head", own), legs = [], knees = [];
+    const limbs = (J.limbs || []).map((l, i) => ({ kind: l[0], phase: l[1], pivot: joint("m" + i, own) }));
+    ["fl", "fr", "bl", "br"].forEach((k) => { const h = joint(k, own); legs.push(h); knees.push(joint(k + "k", h, k)); });
+    const tail = joint("tail", own), tail2 = joint("tail2", tail, "tail");
+    const ears = [joint("earl", head, "head"), joint("earr", head, "head")], eyes = J.nohead ? [joint("eyel", own), joint("eyer", own)] : [joint("eyel", head, "head"), joint("eyer", head, "head")];
+    const bones = [body, head].concat(legs, knees, [tail, tail2], ears, eyes, limbs.map((l) => l.pivot));
+    const names = ["", "head", "fl", "fr", "bl", "br", "flk", "frk", "blk", "brk", "tail", "tail2", "earl", "earr", "eyel", "eyer"].concat(limbs.map((l, i) => "m" + i));
+    const rest = names.map((k) => k ? new THREE.Matrix4().makeTranslation(-J[k][0], -J[k][1], -J[k][2]) : new THREE.Matrix4());
+    const size = J.size;
+    const foot = [size[0] * 0.95 * grow, size[2] * 0.42 * grow];
+    shadow.scale.set(foot[0], foot[1], 1);
+    const parts = {
+      foot: foot, root: root, tilt: tilt, bob: bob, yaw: yaw, shadow: shadow, bodyGroup: squish, breath: body,
+      legs: (J.nolegs ? [] : legs).map((g, i) => ({ pivot: g, knee: knees[i], bend: J.bend == null ? 1 : J.bend, back: i > 1, base: 0, phase: i === 0 || i === 3 ? 0 : Math.PI })).concat(limbs.filter((l) => l.kind === "leg").map((l) => ({ pivot: l.pivot, base: 0, phase: l.phase }))),
+      ears: J.noears ? [] : ears, eyes: eyes, wings: limbs.filter((l) => l.kind === "wing").map((l) => l.pivot), tentacles: limbs.filter((l) => l.kind === "tent").map((l) => l.pivot), extras: {}, head: head, tail: tail, tail2: tail2, bodyY: J.fl[1]
+    };
+    root.scale.setScalar(spec.scale * SIZE);
+    parts.height = size[1] * SIZE * grow; parts.float = spec.float || 0;
+    const asIs = J.natural ? variant && variant.id === J.natural : !(variant && variant.color);
+    const dye = variant && !asIs ? [J.coat, variant.color && variant.color.main != null ? variant.color.main : spec.color.main] : null;
+    fetchPet(spec.id).then((a) => {
+      const m = new THREE.SkinnedMesh(a.geometry, skinMat("fur", { gloss: J.gloss || 0.12, len: look[1] || 1.6, toned: true, pet: 1, map: a.map, dye: dye }));
+      m.frustumCulled = false;
+      m.bind(new THREE.Skeleton(bones, rest), new THREE.Matrix4());
+      own.add(m); parts.skin = m;
+    }).catch((e) => { parts.fail = true; console.error("[critters] ใช้โมเดลสัตว์ " + spec.id + " ไม่ได้: " + e.message); });
+    return parts;
+  }
+  function buildModel(spec, variant) {
+    return buildPet(spec, variant);
+  }
+
+  function spriteTexture(draw) {
+    const cv = document.createElement("canvas");
+    cv.width = cv.height = 64;
+    draw(cv.getContext("2d"));
+    const tex = new THREE.CanvasTexture(cv);
+    tex.needsUpdate = true;
+    return tex;
+  }
+
+  const TEX_HEART = spriteTexture((x) => {
+    x.fillStyle = "#ff6f96";
+    x.beginPath(); x.moveTo(32, 54);
+    x.bezierCurveTo(2, 34, 8, 8, 32, 22);
+    x.bezierCurveTo(56, 8, 62, 34, 32, 54);
+    x.fill();
+  });
+  const TEX_STAR = spriteTexture((x) => {
+    x.fillStyle = "#ffe066"; x.beginPath();
+    for (let i = 0; i < 10; i++) {
+      const a = (i / 10) * Math.PI * 2 - Math.PI / 2;
+      const r = i % 2 === 0 ? 28 : 12;
+      x[i ? "lineTo" : "moveTo"](32 + Math.cos(a) * r, 32 + Math.sin(a) * r);
+    }
+    x.closePath(); x.fill();
+  });
+  const TEX_PETAL = spriteTexture((x) => {
+    const g = x.createRadialGradient(32, 26, 2, 32, 32, 28);
+    g.addColorStop(0, "#ffe6f2"); g.addColorStop(1, "#ff9dc6");
+    x.fillStyle = g;
+    x.beginPath(); x.ellipse(32, 32, 14, 22, 0, 0, Math.PI * 2); x.fill();
+  });
+  const TEX_PAW = spriteTexture((x) => {
+    x.fillStyle = "rgba(120,80,110,.85)";
+    x.beginPath(); x.ellipse(32, 40, 13, 10, 0, 0, Math.PI * 2); x.fill();
+    [[18, 22, 5], [28, 17, 5.5], [39, 17, 5.5], [48, 23, 5]].forEach((p) => {
+      x.beginPath(); x.ellipse(p[0], p[1], p[2], p[2] * 1.15, 0, 0, Math.PI * 2); x.fill();
+    });
+  });
+  const TEX_CHIP = spriteTexture((x) => {
+    x.fillStyle = "rgba(255,255,255,.85)";
+    x.beginPath(); x.moveTo(32, 8); x.lineTo(54, 30); x.lineTo(36, 56); x.lineTo(12, 36);
+    x.closePath(); x.fill();
+  });
+  const TEX_ZZZ = spriteTexture((x) => {
+    x.fillStyle = "#cfd8ff";
+    x.font = "bold 46px sans-serif"; x.textAlign = "center"; x.textBaseline = "middle";
+    x.fillText("z", 32, 34);
+  });
+  const TEX_DUST = spriteTexture((x) => {
+    x.fillStyle = "rgba(226,214,236,.9)";
+    [[22, 34, 13], [40, 30, 15], [32, 44, 11], [46, 42, 9], [16, 44, 8]].forEach((p) => {
+      x.beginPath(); x.arc(p[0], p[1], p[2], 0, Math.PI * 2); x.fill();
+    });
+  });
+  const TEX_ANGRY = spriteTexture((x) => {
+    x.strokeStyle = "#ff8a6a"; x.lineWidth = 7; x.lineCap = "round";
+    x.beginPath(); x.moveTo(14, 14); x.lineTo(50, 50); x.stroke();
+    x.beginPath(); x.moveTo(50, 14); x.lineTo(14, 50); x.stroke();
+  });
+
+  const puffs = [];
+  function spawnPuff(x, y, tex, count, opts) {
+    const o = opts || {};
+    for (let i = 0; i < count; i++) {
+      const s = new THREE.Sprite(new THREE.SpriteMaterial({
+        map: tex, transparent: true, depthWrite: false, depthTest: false
+      }));
+      const size = o.size || 18;
+      s.scale.set(size, size, 1);
+      s.position.set(x + rand(-8, 8), -y, 900);
+      scene.add(s);
+      puffs.push({
+        sprite: s, life: 0, max: o.max || 0.9,
+        vx: o.vx != null ? o.vx : rand(-24, 24),
+        vy: o.vy != null ? o.vy : rand(46, 82),
+        spin: rand(-3, 3), size: size
+      });
+    }
+  }
+
+  const petals = [];
+  (function makePetals() {
+    const n = REDUCED_MOTION || window.KUJU_MODELS ? 0 : 34;
+    for (let i = 0; i < n; i++) {
+      const s = new THREE.Sprite(new THREE.SpriteMaterial({
+        map: TEX_PETAL, transparent: true, opacity: rand(0.35, 0.8), depthWrite: false
+      }));
+      const size = rand(8, 17);
+      s.scale.set(size, size, 1);
+      s.position.set(rand(0, W), -rand(-H, H), rand(-500, -100));
+      scene.add(s);
+      petals.push({ sprite: s, vy: rand(22, 55), sway: rand(0.4, 1.5), phase: rand(0, 6.28), drift: rand(-18, 18) });
+    }
+  })();
+
+  const props = [];
+
+  const TREATS = [
+    {
+      id: "meat", shadow: 10,
+      build: (g) => {
+        const b = part(g, { kind: "ivory", gloss: 0.35, k: 1.4 });
+        put(b, ellipsoid(1.35, 7, 1.35, 0xeadcc0), 7.4, 9.4, 0, 0, 0, -0.95);
+        put(b, ellipsoid(2.1, 2.1, 2.0, 0xefe3ca), 12.6, 11.9, 1.1); put(b, ellipsoid(2.1, 2.1, 2.0, 0xefe3ca), 11.6, 14.2, -0.9);
+        const m = part(g, { kind: "roast", gloss: 0.7, k: 4, rough: 0.9, grain: 0.42 });
+        put(m, ellipsoid(8, 6.4, 6.8, 0x9c4f22), -1.6, 6.4, 0); put(m, ellipsoid(4.6, 3.4, 3.6, 0xa85a28), 5, 8.6, 0, 0, 0, 0.55);
+        put(m, ellipsoid(1.6, 2.4, 2.4, 0xd9a878, { paint: 1 }), 8.4, 10.6, 0, 0, 0, 0.55); put(m, ellipsoid(4, 2.6, 4, 0x4e2010, { paint: 1 }), -4, 11, 2);
+      }
+    },
+    {
+      id: "apple", shadow: 8,
+      build: (g) => {
+        const a = part(g, { kind: "wet", gloss: 0.8, k: 3, ck: 3, ragged: 3, edge: 5 });
+        put(a, ellipsoid(7.6, 6.9, 7.6, 0xb01418), 0, 7.4, 0); put(a, ellipsoid(5.2, 4.4, 5.2, 0xa81216), 0, 4.2, 0);
+        put(a, ellipsoid(2.2, 2.6, 2.2, 0x8a7a22, { cut: 1 }), 0, 15, 0);
+        put(a, ellipsoid(3.6, 3.4, 3.6, 0xc8a02c, { paint: 1 }), 0, 13.6, 0); put(a, ellipsoid(1.5, 5, 3, 0xd8752a, { paint: 1 }), 6.6, 9, 3.4);
+        put(g, solid(CYL, 0.42, 5, 0.42, 0x4a3018, { kind: "wood" }), 0.5, 14.8, 0, 0, 0, -0.22);
+        const l = part(g, { kind: "wet", gloss: 0.4, k: 0.5 }); put(l, ellipsoid(3.4, 0.35, 1.7, 0x3f8a2c), 3.6, 16.2, 0.4, 0.3, 0.2, 0.35);
+      }
+    },
+    {
+      id: "cookie", shadow: 9,
+      build: (g) => {
+        const c = part(g, { kind: "bread", gloss: 0.12, k: 2, rough: 1.7, grain: 0.42, fine: 0.8, ck: 0.5 });
+        put(c, ellipsoid(9, 2.7, 9, 0xb87a3c), 0, 2.2, 0); put(c, solid(CYL, 8.4, 2.2, 8.4, 0xa8682e), 0, 1.6, 0);
+        put(c, ellipsoid(6, 2.4, 6, 0xd09a58, { paint: 1 }), 0, 4.6, 0);
+        [[3.4, 2.4], [-3.8, 2], [0.4, -3.4], [5, -3.2], [-2, -0.6], [-5.4, -3], [0.8, 5.6], [5.8, 0.8]].forEach((p, i) => put(g, ellipsoid(1.5, 1.1, 1.3, 0x2c1509, { kind: "wet", gloss: 0.6 }), p[0], 4.5 - Math.hypot(p[0], p[1]) * 0.15, p[1], 0, i, 0.2));
+      }
+    },
+    {
+      id: "carrot", shadow: 7,
+      build: (g) => {
+        const s = new THREE.Group(); s.rotation.set(0, 0.5, -1.12); s.position.set(-5, 3.4, 0); g.add(s);
+        const c = part(s, { kind: "wet", gloss: 0.4, k: 2, rings: 1.9, fine: 0.8 });
+        put(c, solid(CONE, 3.5, 16, 3.5, 0xe2690f), 0, 11, 0, Math.PI, 0, 0); put(c, ellipsoid(3.4, 2.4, 3.4, 0xdc6410), 0, 11, 0); put(c, ellipsoid(1.6, 1, 1.6, 0x6a5a1a, { paint: 1 }), 0, 13.2, 0);
+        const leaves = [];
+        for (let i = 0; i < 7; i++) {
+          const a = i * 0.9, t = 0.18 + (i % 3) * 0.16, L = 8 + (i % 3) * 1.6, x = Math.cos(a) * Math.sin(t), z = Math.sin(a) * Math.sin(t), y = Math.cos(t);
+          leaves.push({ c: 0x4d7a24, m: shapeAt(CYL, [0.28, L, 0.28], [x * L / 2, 12.6 + y * L / 2, z * L / 2], [Math.sin(a) * t, 0, -Math.cos(a) * t]) });
+          for (let j = 0; j < 7; j++) { const q = 0.4 + j * 0.1; leaves.push({ c: j % 2 ? 0x4f9430 : 0x3b7a22, m: shapeAt(BALL, [1.35 - j * 0.1, 0.22, 0.6], [x * L * q + (j % 2 ? 1 : -1) * 0.9, 12.6 + y * L * q, z * L * q], [0.2, j, (j % 2 ? 1 : -1) * 0.7]) }); }
+        }
+        s.add(bulk(leaves, skinMat("skin", { toned: true, gloss: 0.25 })));
+      }
+    },
+    {
+      id: "fish", shadow: 10,
+      build: (g) => {
+        const side = new THREE.Group(); side.rotation.y = 1.35; g.add(side);
+        const b = part(side, { kind: "scale", gloss: 0.9, k: 3, edge: 4 });
+        put(b, ellipsoid(3, 4.6, 9, 0x6f93a8), 0, 5.6, 0); put(b, ellipsoid(1.3, 2, 5, 0x6f93a8), 0, 6, 7); put(b, ellipsoid(2.6, 3.6, 4, 0x7a98a8), 0, 5.4, -5);
+        put(b, ellipsoid(4, 3.6, 12, 0xe4e6e2, { paint: 1 }), 0, 2.4, 0); put(b, ellipsoid(4, 2, 12, 0x2f5068, { paint: 1 }), 0, 10.4, 0); put(b, ellipsoid(4, 5, 0.35, 0x3a4a54, { paint: 1 }), 0, 5.4, -4.6);
+        const f = part(side, { kind: "wet", gloss: 0.5, k: 0.8, rough: 0.5, grain: 1.4 });
+        put(f, ellipsoid(0.4, 5, 2, 0x5a7f94), 0, 9, 12, 0.75); put(f, ellipsoid(0.4, 5, 2, 0x5a7f94), 0, 3.6, 12, -0.75);
+        const d = part(side, { kind: "wet", gloss: 0.5, k: 0.8 }); put(d, ellipsoid(0.4, 2.8, 4, 0x4c7288), 0, 10.4, 0.5, 0.18); put(d, ellipsoid(0.4, 1.8, 2, 0x86a4b0), 0, 1.4, 2.6);
+        [-1, 1].forEach((s) => { put(side, solid(BALL, 0.5, 1.2, 1.2, 0xffffff, { kind: "eye", tint: 0xc8b070 }), s * 2.25, 6.6, -6.4, 0, s * -1.45, 0); put(side, ellipsoid(0.4, 1.3, 2.4, 0x86a4b0, { kind: "wet", gloss: 0.5 }), s * 3, 4.6, -1.8, 0.6, s * 0.4, 0); });
+      }
+    },
+    {
+      id: "cheese", shadow: 9,
+      build: (g) => {
+        const s = new THREE.Group(); s.rotation.y = 0.5; g.add(s);
+        const w = part(s, { kind: "wet", gloss: 0.35, k: 0.5, fine: 0.7, ck: 0.4 });
+        const tri = geo("wedge", () => form(new THREE.BufferGeometry(), "wedge")); const m = new THREE.Mesh(tri, mat(0xe8ac2a)); m.scale.set(17, 9, 15); put(w, m, 0, 4.6, 0);
+        [[-6, 8.6, 1.5, 2], [1, 9.4, 0.4, 1.4], [-2, 3, 7, 2.3], [3.4, 6, 4.4, 1.3], [-7.4, 3.6, 5.6, 1.4], [-5.6, 9, -3.4, 1.2], [5.2, 2.6, 3.6, 1.2]].forEach((p) => put(w, ellipsoid(p[3], p[3], p[3], 0xb87a14, { cut: 1 }), p[0], p[1], p[2]));
+        put(w, ellipsoid(2, 9, 12, 0xc87c1c, { paint: 1 }), -9.4, 4, 0);
+      }
+    },
+    {
+      id: "donut", shadow: 10,
+      build: (g) => {
+        const d = part(g, { kind: "bread", gloss: 0.18, k: 1, rough: 0.35, grain: 0.4, edge: 1 });
+        put(d, solid(hoop(0.44), 7, 7, 7, 0xb8722e), 0, 3.3, 0, Math.PI / 2); put(d, solid(hoop(0.10), 10.1, 10.1, 10.1, 0xe2bd84, { paint: 1 }), 0, 3.1, 0, Math.PI / 2);
+        const i = part(g, { kind: "wet", gloss: 0.95, k: 1, rough: 2.0, grain: 0.36, fine: 0.8 }); put(i, solid(hoop(0.39), 7, 7, 7, 0xe06a94), 0, 4.5, 0, Math.PI / 2);
+        const bits = []; for (let k = 0; k < 34; k++) { const a = k * 2.4, r = 7 + (hash3(k, 1, 1) - 0.5) * 3.6; bits.push({ c: [0xfff4e0, 0xf5c22c, 0x4fb8d8, 0x7ac04a, 0xf0803a][k % 5], m: shapeAt(BALL, [0.95, 0.32, 0.32], [Math.cos(a) * r, 4.6 + Math.sqrt(Math.max(0, 7.8 - (r - 7) * (r - 7))), Math.sin(a) * r], [0, k * 1.7, 0]) }); }
+        g.add(bulk(bits, skinMat("skin", { toned: true, gloss: 0.5 })));
+      }
+    },
+    {
+      id: "cupcake", shadow: 8,
+      build: (g) => {
+        const c = part(g, { kind: "skin", gloss: 0.15, k: 1, ribs: 22, fine: 0.62 }); put(c, solid(CONE, 9.6, 17, 9.6, 0xc85a72), 0, 7.4, 0, Math.PI, 0, 0); put(c, ellipsoid(14, 8, 14, 0xc85a72, { cut: 1 }), 0, -7.8, 0);
+        const b = part(g, { kind: "bread", k: 2, rough: 0.8, grain: 0.6 }); put(b, ellipsoid(7.6, 2.6, 7.6, 0xb27434), 0, 7.6, 0);
+        const f = part(g, { kind: "wet", gloss: 0.45, k: 0.7, fine: 0.72 });
+        for (let k = 0; k < 26; k++) { const t = k / 25, a = t * 15.5, r = 5.4 * (1 - t) + 0.2; put(f, ellipsoid(2.5 - t * 1.1, 1.9 - t * 0.7, 2.5 - t * 1.1, 0xf6e2d6), Math.cos(a) * r, 9.4 + t * 8, Math.sin(a) * r); }
+        put(g, ellipsoid(2.1, 2, 2.1, 0xa00c1c, { kind: "wet", gloss: 1 }), 0, 19, 0); put(g, solid(CYL, 0.18, 5, 0.18, 0x4a5a20, { hard: 1 }), 0.9, 22.4, 0, 0, 0, -0.35);
+      }
+    },
+    {
+      id: "honey", shadow: 9,
+      build: (g) => {
+        const p = part(g, { kind: "ivory", gloss: 0.7, k: 1.4, edge: 1.2 }); put(p, ellipsoid(7.4, 6.6, 7.4, 0xa85a2a), 0, 6.8, 0); put(p, solid(CYL, 5, 3.4, 5, 0x9c5224), 0, 12.6, 0); put(p, solid(hoop(0.16), 5.1, 5.1, 5.1, 0xb4683a), 0, 14, 0, Math.PI / 2); put(p, ellipsoid(8, 1.1, 8, 0xe8d2a4, { paint: 1 }), 0, 7.4, 0);
+        const h = part(g, { kind: "jelly", gloss: 1, k: 1.6 });
+        put(h, ellipsoid(5.2, 1.5, 5.2, 0xf0a010), 0, 14.2, 0); [[4.6, 11.4, 2.2, 2.7], [-2.6, 11.8, 4.8, 2.1], [1.6, 9.8, 6.3, 4]].forEach((q) => put(h, ellipsoid(0.95, q[3], 0.95, 0xf0a010), q[0], q[1], q[2]));
+        const s = new THREE.Group(); s.position.set(1, 14, -1); s.rotation.z = -0.5; g.add(s); put(s, solid(CYL, 0.5, 12, 0.5, 0xb58246, { kind: "wood" }), 0, 5, 0);
+      }
+    },
+    {
+      id: "seeds", shadow: 9,
+      build: (g) => {
+        [[0, 2.7, 0.4, 0.3], [5, 2.6, 2.2, 1.2], [-4.6, 2.6, 2.6, -0.9], [1.6, 2.6, -4.6, 2.4], [-0.6, 6.6, -0.8, -0.4]].forEach((p) => {
+          const s = new THREE.Group(); s.position.set(p[0], p[1], p[2]); s.rotation.set(0.35, p[3] * 0.5, 2.0 + p[3] * 0.25); g.add(s);
+          const n = part(s, { kind: "wet", gloss: 0.85, k: 1.2, edge: 1 }); put(n, ellipsoid(2.5, 3.5, 2.5, 0x8a4a1c), 0, 0, 0); put(n, ellipsoid(0.5, 0.9, 0.5, 0x5a2c10), 0, -3.4, 0);
+          const c = part(s, { kind: "scale", gloss: 0.1, k: 0.8, rough: 0.5, grain: 1.6 }); put(c, ellipsoid(2.9, 1.7, 2.9, 0x7a5a34), 0, 2.2, 0); put(c, solid(CYL, 0.4, 2, 0.4, 0x5c4226), 0, 4.2, 0, 0, 0, 0.2);
+        });
+      }
+    }
+  ];
+
+  const TOYS = [
+    { id: "ball", shadow: 11, roll: true, build: (spin) => { put(spin, ellipsoid(10.5, 10.5, 10.5, 0xffffff, { kind: "ball", gloss: 0.85 })); } },
+    {
+      id: "yarn", shadow: 11, roll: true,
+      build: (spin) => {
+        const w = [], tint = [0x7c4fb0, 0x8a5cc0, 0x6e449e];
+        for (let i = 0; i < 44; i++) { const f = Math.floor(i / 7) * 1.37, q = (i % 7 - 3) * 1.65, r = Math.sqrt(94 - q * q); const m = shapeAt(hoop(0.085), [r, r, r], [0, 0, 0], [f * 1.3, f * 2.1, f]); m.translateZ(q); w.push({ c: tint[i % 3], m: m }); }
+        w.push({ c: tint[0], m: shapeAt(hoop(0.17, 2.4), [5, 5, 5], [9, -8.6, 5], [Math.PI / 2, 0, 0.4]) });
+        spin.add(bulk(w, skinMat("yarn", { toned: true, gloss: 0.08 }))); put(spin, ellipsoid(9.2, 9.2, 9.2, 0x4c2c74, { kind: "yarn", gloss: 0 }));
+      }
+    },
+    {
+      id: "bone", shadow: 12, roll: false,
+      build: (spin) => {
+        const b = part(spin, { kind: "ivory", gloss: 0.4, k: 2.2, rough: 0.5, grain: 0.5 }); put(b, ellipsoid(10, 2.4, 2.5, 0xe6d3ae)); put(b, solid(CYL, 2.1, 15, 2.1, 0xe6d3ae), 0, 0, 0, 0, 0, Math.PI / 2);
+        [-1, 1].forEach((x) => [-1, 1].forEach((z) => put(b, ellipsoid(3.1, 2.9, 3.1, 0xeddcbc), x * 9, 0, z * 2.7)));
+      }
+    },
+    {
+      id: "feather", shadow: 9, roll: false,
+      build: (spin) => {
+        put(spin, solid(CYL, 0.75, 22, 0.75, 0xa87848, { kind: "wood" }), -3, -1, 0, 0, 0, -0.62);
+        put(spin, ellipsoid(1.5, 1.5, 1.5, 0xd8a838, { kind: "metal", gloss: 0.8 }), 3.6, 8.4, 0);
+        [[0x2f8fb8, 0.35], [0xc84a78, 0.95], [0xe0a030, 1.5]].forEach((f, i) => {
+          const t = plate("quill" + f[0], 64, 256, (x) => {
+            for (let k = 0; k < 90; k++) { const q = k / 89, y = 236 - q * 226, w = 28 * Math.sin(Math.min(1, q * 1.25 + 0.12) * 2.6) * (0.86 + 0.14 * hash3(k, 2, 2)); [-1, 1].forEach((s) => { x.strokeStyle = css(f[0], 0.62 + 0.55 * hash3(k, 7, s)); x.lineWidth = 3.4; x.beginPath(); x.moveTo(32, y); x.quadraticCurveTo(32 + s * w * 0.6, y - 3, 32 + s * w, y - 15); x.stroke(); }); }
+            x.strokeStyle = "#f2e6d0"; x.lineWidth = 2.6; x.beginPath(); x.moveTo(32, 254); x.lineTo(32, 16); x.stroke();
+          });
+          const h = new THREE.Group(); h.position.set(3.8, 8.8, i - 1); h.rotation.z = 0.35 - f[1]; spin.add(h);
+          const m = put(h, new THREE.Mesh(LEAF, mat(0xffffff, { kind: "print", map: t, gloss: 0.2 })), 0, 0, 0, Math.PI / 2, 0, Math.PI / 2); m.scale.set(15, 15, 5); m.geometry = geo("plume", () => { const g = new THREE.PlaneGeometry(1, 1, 2, 10); const p = g.attributes.position; for (let v = 0; v < p.count; v++) { const y = p.getY(v) + 0.5; p.setXYZ(v, p.getX(v), y, Math.sin(y * 1.6) * 0.18); } g.computeVertexNormals(); return g; });
+          m.rotation.set(0, 0, 0); m.scale.set(4.6, 15, 6);
+        });
+      }
+    },
+    {
+      id: "block", shadow: 11, roll: false,
+      build: (spin) => {
+        const face = (ch, ink) => mat(0xffffff, { kind: "print", gloss: 0.3, map: plate("block" + ch + ink, 128, 128, (x) => {
+          x.fillStyle = "#d9ae74"; x.fillRect(0, 0, 128, 128);
+          for (let i = 0; i < 46; i++) { x.strokeStyle = "rgba(120,72,28," + (0.08 + 0.16 * hash3(i, 1, 9)) + ")"; x.lineWidth = 1 + hash3(i, 4, 1) * 2; x.beginPath(); const y = hash3(i, 2, 5) * 128; x.moveTo(0, y); x.bezierCurveTo(40, y + 5, 90, y - 6, 128, y + 2); x.stroke(); }
+          x.strokeStyle = css(ink, 1); x.lineWidth = 9; x.strokeRect(13, 13, 102, 102); x.strokeStyle = "rgba(70,36,10,.55)"; x.lineWidth = 6; x.strokeRect(0, 0, 128, 128);
+          x.fillStyle = css(ink, 1); x.font = "700 76px Kodchasan, Anuphan, sans-serif"; x.textAlign = "center"; x.textBaseline = "middle"; x.fillText(ch, 64, 68);
+        }) });
+        const m = new THREE.Mesh(BOX, [face("U", 0x1f6a9c), face("J", 0x2f7a3a), face("K", 0xb8322a), face("K", 0xb8322a), face("K", 0xb8322a), face("U", 0x1f6a9c)]);
+        m.scale.set(16, 16, 16); m.rotation.y = 0.5; m.position.y = -3; spin.add(m);
+      }
+    },
+    {
+      id: "bell", shadow: 10, roll: true,
+      build: (spin) => {
+        const b = part(spin, { kind: "metal", gloss: 0.85, k: 0.7, fine: 0.7, ck: 0.35 }); put(b, ellipsoid(9.2, 9.2, 9.2, 0xd89c1e)); put(b, solid(hoop(0.055), 9.4, 9.4, 9.4, 0xe0a828), 0, 0, 0, Math.PI / 2);
+        put(b, ellipsoid(0.9, 7, 11, 0x2a1602, { cut: 1 }), 0, -7.4, 0); put(b, ellipsoid(1.9, 1.9, 1.9, 0x2a1602, { cut: 1 }), 0, -2.6, -8.6); put(b, ellipsoid(1.9, 1.9, 1.9, 0x2a1602, { cut: 1 }), 0, -2.6, 8.6);
+        put(spin, solid(hoop(0.22), 2.8, 2.8, 2.8, 0xc88c18, { kind: "metal", gloss: 0.8 }), 0, 11, 0);
+      }
+    }
+  ];
+
+  const TREAT_BY_ID = new Map(TREATS.map((t) => [t.id, t]));
+  const TOY_BY_ID = new Map(TOYS.map((t) => [t.id, t]));
+
+  function buildPropMesh(kind, def) {
+    const g = new THREE.Group();
+    const tilt = new THREE.Group();
+    tilt.rotation.x = TILT;
+    g.add(tilt);
+
+    const sh = new THREE.Mesh(DISC, flatMat(0x120a18, 0.45));
+    sh.rotation.x = -Math.PI / 2;
+    sh.position.y = 0.3;
+    sh.scale.set(def.shadow, def.shadow, 1);
+    tilt.add(sh);
+
+    const hop = new THREE.Group();
+    tilt.add(hop);
+
+    if (kind === "food") {
+      def.build(hop);
+    } else {
+      const spin = new THREE.Group();
+      spin.position.y = def.shadow;
+      hop.add(spin);
+      def.build(spin);
+      g.userData.spin = spin;
+    }
+    fuse(hop, LOOKS.wet);
+    g.userData.hop = hop;
+    g.userData.shadow = sh;
+    return g;
+  }
+
+  function nudgeOutOfCards(x, y) {
+    for (let i = 0; i < obstacles.length; i++) {
+      const o = obstacles[i];
+      if (!insideRect(o, x, y, PAD)) continue;
+      const dl = x - (o.l - PAD), dr = (o.r + PAD) - x;
+      const dt = y - (o.t - PAD), db = (o.b + PAD) - y;
+      const m = Math.min(dl, dr, dt, db);
+      if (m === dl) x = o.l - PAD - 2;
+      else if (m === dr) x = o.r + PAD + 2;
+      else if (m === dt) y = o.t - PAD - 2;
+      else y = o.b + PAD + 2;
+    }
+    return { x: clamp(x, 30, Math.max(40, W - 30)), y: clamp(y, floorTop() + 10, Math.max(floorTop() + 20, H - 20)) };
+  }
+
+  function addProp(kind, x, y, defId) {
+    if (props.length >= MAX_PROPS) {
+      removeProp(props[0]);
+    }
+    const table = kind === "food" ? TREATS : TOYS;
+    const byId = kind === "food" ? TREAT_BY_ID : TOY_BY_ID;
+    let def;
+    if (defId != null) {
+      def = byId.get(defId);
+      if (!def) {
+        console.error("[critters] ไม่รู้จัก " + kind + " ชนิด:", defId);
+        return null;
+      }
+    } else {
+      def = pickOne(table);
+    }
+
+    const spot = nudgeOutOfCards(x, y);
+    const mesh = buildPropMesh(kind, def);
+    scene.add(mesh);
+    const p = {
+      kind: kind, mesh: mesh, def: def,
+      x: spot.x, y: spot.y, vx: 0, vy: 0,
+      bites: kind === "food" ? 3 : 0, born: 0, drop: 26,
+      spin: 0, held: false
+    };
+    props.push(p);
+    spawnPuff(spot.x, spot.y, TEX_STAR, 3, { size: 11 });
+    return p;
+  }
+
+  function removeProp(p) {
+    scene.remove(p.mesh);
+    const i = props.indexOf(p);
+    if (i >= 0) props.splice(i, 1);
+  }
+
+  function updateProps(dt) {
+    for (let i = props.length - 1; i >= 0; i--) {
+      const p = props[i];
+      p.born += dt;
+
+      if (p.held) {
+        p.vx = 0; p.vy = 0;
+        p.mesh.userData.hop.position.y = -p.def.shadow * 0.8;
+        p.mesh.userData.shadow.material.opacity = 0;
+        p.mesh.position.set(p.x, -p.y, 11500);
+        if (p.def.roll) p.mesh.userData.spin.rotation.z += Math.sin(p.born * 3) * dt * 0.4;
+        continue;
+      }
+      p.mesh.userData.shadow.material.opacity = 0.5;
+
+      if (p.kind === "toy") {
+        p.x += p.vx * dt;
+        p.y += p.vy * dt;
+        const f = Math.pow(0.28, dt);
+        p.vx *= f; p.vy *= f;
+        const pen = roam();
+        if (p.x < pen.l + 14 && p.vx < 0) { p.x = pen.l + 14; p.vx = -p.vx * 0.6; }
+        if (p.x > pen.r - 14 && p.vx > 0) { p.x = pen.r - 14; p.vx = -p.vx * 0.6; }
+        if (p.y < floorTop() + 8 && p.vy < 0) { p.y = floorTop() + 8; p.vy = -p.vy * 0.6; }
+        if (p.y > pen.b - 12 && p.vy > 0) { p.y = pen.b - 12; p.vy = -p.vy * 0.6; }
+        for (let j = 0; j < obstacles.length; j++) {
+          const o = obstacles[j];
+          if (!insideRect(o, p.x, p.y, PAD)) continue;
+          const dl = p.x - (o.l - PAD), dr = (o.r + PAD) - p.x;
+          const dt2 = p.y - (o.t - PAD), db = (o.b + PAD) - p.y;
+          const m = Math.min(dl, dr, dt2, db);
+          if (m === dl) { p.x = o.l - PAD; p.vx = -Math.abs(p.vx) * 0.6; }
+          else if (m === dr) { p.x = o.r + PAD; p.vx = Math.abs(p.vx) * 0.6; }
+          else if (m === dt2) { p.y = o.t - PAD; p.vy = -Math.abs(p.vy) * 0.6; }
+          else { p.y = o.b + PAD; p.vy = Math.abs(p.vy) * 0.6; }
+        }
+        const spin = p.mesh.userData.spin;
+        if (spin) {
+          if (p.def.roll) {
+            spin.rotation.x -= (p.vy * dt) / 10;
+            spin.rotation.z -= (p.vx * dt) / 10;
+          } else {
+            p.spin += Math.hypot(p.vx, p.vy) * dt * 0.055;
+            spin.rotation.y = p.spin;
+          }
+        }
+      }
+
+      if (p.drop > 0) {
+        p.fall = (p.fall || 0) + dt * gravity() / propPx(p.y);
+        p.drop -= dt * p.fall;
+        if (p.kind === "food") p.x = clamp(p.x + p.vx * dt, 26, W - 26);
+        if (p.drop <= 0) {
+          p.drop = 0;
+          if (p.fall > 170) { p.fall *= p.kind === "toy" && p.def.roll ? -0.55 : -0.26; p.drop = 0.01; p.vx *= 0.8; }
+          else { p.fall = 0; if (p.kind === "food") { const at = nudgeOutOfCards(p.x, p.y); p.x = at.x; p.y = at.y; p.vx = 0; } }
+        }
+        p.mesh.userData.hop.position.y = p.drop;
+        const high = clamp(1 - p.drop / 260, 0.3, 1);
+        p.mesh.userData.shadow.scale.set(p.def.shadow * high, p.def.shadow * high, 1);
+        p.mesh.userData.shadow.material.opacity = 0.45 * high;
+      }
+
+      p.mesh.scale.setScalar(depthAt(p.y) * PROP_SIZE);
+      p.mesh.position.set(p.x, -p.y, p.mesh.position.z);
+
+      if (p.kind === "food" && p.bites <= 0) { removeProp(p); }
+    }
+  }
+
+  const critters = [];
+
+  function pickVariant(spec) {
+    if (!spec.variants || !spec.variants.length) return null;
+    const used = {};
+    critters.forEach((c) => {
+      if (c.spec.id === spec.id && c.variant) used[c.variant.id] = true;
+    });
+    const free = spec.variants.filter((v) => !used[v.id]);
+    return pickOne(free.length ? free : spec.variants);
+  }
+
+  function spawn(speciesId, atX, atY) {
+    const spec = SPECIES_BY_ID.get(speciesId);
+    if (!spec) {
+      console.error("[critters] ไม่รู้จักสัตว์ id:", speciesId);
+      return null;
+    }
+    if (critters.length >= MAX_CRITTERS) {
+      toast(T().full);
+      return null;
+    }
+
+    const variant = pickVariant(spec);
+    const parts = buildModel(spec, variant);
+    scene.add(parts.root);
+
+    const spot = freePoint();
+    const x = atX != null ? atX : (spot ? spot.x : rand(40, Math.max(60, W - 40)));
+    const y = atY != null ? atY : (spot ? spot.y : rand(floorTop() + 20, Math.max(floorTop() + 40, H - 30)));
+
+    const c = {
+      spec: spec, variant: variant, parts: parts,
+      x: x, y: y, vx: 0, vy: 0,
+      heading: rand(-Math.PI, Math.PI),
+      speed: spec.trait.speed * rand(0.85, 1.15),
+      state: "wander", timer: rand(0.5, 2),
+      tx: x, ty: y,
+      walkPhase: rand(0, 6.28),
+      hop: 0, hopV: 0,
+      blink: rand(1.5, 5),
+      mood: 0, startle: 0, pawTimer: 0, born: 0,
+      target: null,
+      chewCard: null,
+      biteTimer: 0,
+      fed: 0,
+      wingPhase: rand(0, 6.28),
+      path: null, pathGoal: null,
+      pathStamp: -1, pathTimer: 0,
+      perch: null, leap: null, skip: null, slope: 0, turn: 0, climbTo: null,
+      held: false, fly: 0, size: 1, air: 0, vUp: 0, ang: 0, av: 0, skips: 0, sq: 0, sqv: 0,
+      foe: null, foeCool: 0,
+      stuckTimer: 0, lastX: x, lastY: y,
+      ignoreProp: null, ignoreUntil: 0
+    };
+    critters.push(c);
+
+    spawnPuff(x, y - parts.height * 0.4, TEX_STAR, 5, { size: 14 });
+    updateCount();
+    return c;
+  }
+
+  function despawn(c) {
+    scene.remove(c.parts.root);
+    c.parts.root.traverse((o) => {
+      if (o.isSprite && o.material) o.material.dispose();
+    });
+    const i = critters.indexOf(c);
+    if (i >= 0) critters.splice(i, 1);
+    updateCount();
+  }
+
+  function clearAll() {
+    while (critters.length) {
+      const c = critters[critters.length - 1];
+      spawnPuff(c.x, c.y - c.parts.height * 0.4, TEX_STAR, 4, { size: 12 });
+      despawn(c);
+    }
+    while (props.length) removeProp(props[0]);
+    toast(T().cleared);
+  }
+
+  function spawnAssorted(n) {
+    const bag = shuffled(SPECIES);
+    let made = 0;
+    for (let i = 0; i < bag.length && made < n; i++) {
+      if (spawn(bag[i].id)) made++;
+    }
+    return made;
+  }
+
+  let obstacles = [];
+  let chewables = [];
+  let navNodes = [];
+  let navEdges = [];
+  let navStamp = 0;
+  let obstacleTimer = 0;
+  let avoidOn = window.innerWidth >= AVOID_MIN_WIDTH;
+
+  const PAD = 14;
+  const MAX_PUSH = 12;
+
+  function insideRect(o, x, y, pad) {
+    return x > o.l - pad && x < o.r + pad && y > o.t - pad && y < o.b + pad;
+  }
+
+  function refreshObstacles() {
+    avoidOn = window.innerWidth >= AVOID_MIN_WIDTH;
+    obstacles = [];
+    chewables = [];
+    if (!avoidOn) return;
+    document.querySelectorAll(OBSTACLE_SELECTOR).forEach((el) => {
+      const r = el.getBoundingClientRect();
+      if (r.width < 10 || r.height < 10) return;
+      if (r.bottom < -80 || r.top > H + 80) return;
+      const box = { l: r.left, r: r.right, t: r.top, b: r.bottom, el: el };
+      obstacles.push(box);
+      if (el.matches && el.matches(CHEWABLE_SELECTOR)) chewables.push(box);
+    });
+    buildNavGraph();
+  }
+
+  function avoid(c, ax) {
+    for (let i = 0; i < obstacles.length; i++) {
+      const o = obstacles[i];
+      if (!insideRect(o, c.x, c.y, PAD)) continue;
+      const dl = c.x - (o.l - PAD), dr = (o.r + PAD) - c.x;
+      const dt = c.y - (o.t - PAD), db = (o.b + PAD) - c.y;
+      const m = Math.min(dl, dr, dt, db);
+      if (m === dl) { ax.x -= 300; c.x -= Math.min(MAX_PUSH, dl); c.vx = Math.min(c.vx, 0); }
+      else if (m === dr) { ax.x += 300; c.x += Math.min(MAX_PUSH, dr); c.vx = Math.max(c.vx, 0); }
+      else if (m === dt) { ax.y -= 300; c.y -= Math.min(MAX_PUSH, dt); c.vy = Math.min(c.vy, 0); }
+      else { ax.y += 300; c.y += Math.min(MAX_PUSH, db); c.vy = Math.max(c.vy, 0); }
+    }
+  }
+
+  function freePoint() {
+    for (let i = 0; i < 16; i++) {
+      const x = rand(40, Math.max(60, W - 40));
+      const y = rand(floorTop() + 20, Math.max(floorTop() + 40, H - 30));
+      let clear = true;
+      for (let j = 0; j < obstacles.length; j++) {
+        if (insideRect(obstacles[j], x, y, PAD + 8)) { clear = false; break; }
+      }
+      if (clear) return { x: x, y: y };
+    }
+    return null;
+  }
+
+  function segHitsRect(x0, y0, x1, y1, o, pad) {
+    const l = o.l - pad, r = o.r + pad, tp = o.t - pad, bt = o.b + pad;
+    const dx = x1 - x0, dy = y1 - y0;
+    let t0 = 0, t1 = 1;
+    const edges = [[-dx, x0 - l], [dx, r - x0], [-dy, y0 - tp], [dy, bt - y0]];
+    for (let i = 0; i < 4; i++) {
+      const p = edges[i][0], q = edges[i][1];
+      if (p === 0) {
+        if (q < 0) return false;
+      } else {
+        const k = q / p;
+        if (p < 0) { if (k > t1) return false; if (k > t0) t0 = k; }
+        else { if (k < t0) return false; if (k < t1) t1 = k; }
+      }
+    }
+    return true;
+  }
+
+  const DETOUR_GAP = PAD + 12;
+
+  function visible(x0, y0, x1, y1) {
+    for (let i = 0; i < obstacles.length; i++) {
+      if (segHitsRect(x0, y0, x1, y1, obstacles[i], PAD)) return false;
+    }
+    return true;
+  }
+
+  function buildNavGraph() {
+    navNodes = [];
+    const g = DETOUR_GAP;
+    for (let k = 0; k < obstacles.length; k++) {
+      const o = obstacles[k];
+      const cand = [
+        [o.l - g, o.t - g], [o.r + g, o.t - g],
+        [o.l - g, o.b + g], [o.r + g, o.b + g]
+      ];
+      for (let i = 0; i < cand.length; i++) {
+        const x = clamp(cand[i][0], 26, Math.max(30, W - 26));
+        const y = clamp(cand[i][1], 72, Math.max(80, H - 22));
+        let bad = false;
+        for (let j = 0; j < obstacles.length; j++) {
+          if (insideRect(obstacles[j], x, y, PAD)) { bad = true; break; }
+        }
+        if (!bad) navNodes.push({ x: x, y: y });
+      }
+    }
+    navEdges = navNodes.map(() => []);
+    for (let i = 0; i < navNodes.length; i++) {
+      for (let j = i + 1; j < navNodes.length; j++) {
+        const a = navNodes[i], b = navNodes[j];
+        if (!visible(a.x, a.y, b.x, b.y)) continue;
+        const d = Math.hypot(a.x - b.x, a.y - b.y);
+        navEdges[i].push({ j: j, cost: d });
+        navEdges[j].push({ j: i, cost: d });
+      }
+    }
+    navStamp++;
+  }
+
+  function findPath(sx, sy, tx, ty) {
+    if (visible(sx, sy, tx, ty)) return [];
+    const N = navNodes.length;
+    if (!N) return null;
+
+    const startVis = [], goalVis = [];
+    for (let i = 0; i < N; i++) {
+      if (visible(sx, sy, navNodes[i].x, navNodes[i].y)) startVis.push(i);
+      if (visible(tx, ty, navNodes[i].x, navNodes[i].y)) goalVis.push(i);
+    }
+    if (!startVis.length || !goalVis.length) return null;
+
+    const dist = new Array(N).fill(Infinity);
+    const prev = new Array(N).fill(-1);
+    const done = new Array(N).fill(false);
+    for (let i = 0; i < startVis.length; i++) {
+      const n = navNodes[startVis[i]];
+      dist[startVis[i]] = Math.hypot(n.x - sx, n.y - sy);
+    }
+    for (;;) {
+      let u = -1, bd = Infinity;
+      for (let i = 0; i < N; i++) if (!done[i] && dist[i] < bd) { bd = dist[i]; u = i; }
+      if (u < 0) break;
+      done[u] = true;
+      const es = navEdges[u];
+      for (let e = 0; e < es.length; e++) {
+        const nd = dist[u] + es[e].cost;
+        if (nd < dist[es[e].j]) { dist[es[e].j] = nd; prev[es[e].j] = u; }
+      }
+    }
+
+    let end = -1, bestTotal = Infinity;
+    for (let i = 0; i < goalVis.length; i++) {
+      const k = goalVis[i], n = navNodes[k];
+      const total = dist[k] + Math.hypot(tx - n.x, ty - n.y);
+      if (total < bestTotal) { bestTotal = total; end = k; }
+    }
+    if (end < 0 || !isFinite(dist[end])) return null;
+
+    const path = [];
+    for (let i = end; i >= 0; i = prev[i]) path.unshift({ x: navNodes[i].x, y: navNodes[i].y });
+    return path;
+  }
+
+  function steerTo(c, tx, ty, dt) {
+    c.pathTimer -= dt;
+    const stale = !c.pathGoal || c.pathStamp !== navStamp || c.pathTimer <= 0 ||
+      Math.hypot(c.pathGoal.x - tx, c.pathGoal.y - ty) > 90;
+    if (stale) {
+      c.path = findPath(c.x, c.y, tx, ty);
+      c.pathGoal = { x: tx, y: ty };
+      c.pathStamp = navStamp;
+      c.pathTimer = 0.4;
+    }
+    if (!c.path || !c.path.length) return null;
+    while (c.path.length && Math.hypot(c.path[0].x - c.x, c.path[0].y - c.y) < 22) c.path.shift();
+    return c.path.length ? c.path[0] : null;
+  }
+
+  function pickTarget(c) {
+    const p = freePoint();
+    if (p) { c.tx = p.x; c.ty = p.y; return true; }
+    c.tx = Math.random() < 0.5 ? rand(20, 60) : rand(Math.max(60, W - 60), Math.max(70, W - 20));
+    c.ty = rand(floorTop() + 20, Math.max(floorTop() + 40, H - 30));
+    return false;
+  }
+
+  const CHEW_GAP = PAD + 10;
+  function pickChewSpot(c) {
+    if (!chewables.length) return false;
+    let o = chewables[0], bestD = Infinity;
+    for (let i = 0; i < chewables.length; i++) {
+      const b = chewables[i];
+      const cx = (b.l + b.r) / 2, cy = (b.t + b.b) / 2;
+      const d = Math.hypot(cx - c.x, cy - c.y);
+      if (d < bestD) { bestD = d; o = b; }
+    }
+    const side = randInt(0, 3);
+    if (side === 0) { c.tx = rand(o.l + 20, o.r - 20); c.ty = o.t - CHEW_GAP; }
+    else if (side === 1) { c.tx = rand(o.l + 20, o.r - 20); c.ty = o.b + CHEW_GAP; }
+    else if (side === 2) { c.tx = o.l - CHEW_GAP; c.ty = rand(o.t + 20, o.b - 20); }
+    else { c.tx = o.r + CHEW_GAP; c.ty = rand(o.t + 20, o.b - 20); }
+    c.ty = clamp(c.ty, floorTop() + 10, Math.max(floorTop() + 20, H - 30));
+    c.tx = clamp(c.tx, 30, Math.max(40, W - 30));
+    c.chewCard = o;
+    return true;
+  }
+
+  function shakeCard(box, x, y) {
+    if (!box || !box.el) return;
+    box.el.classList.add("critter-chewed");
+    setTimeout(() => box.el.classList.remove("critter-chewed"), 340);
+    spawnPuff(x, y, TEX_CHIP, 3, { size: 9, max: 0.6 });
+  }
+
+  const mouse = { x: -9999, y: -9999, px: -9999, py: -9999, speed: 0, inside: false };
+
+  window.addEventListener("mousemove", (e) => {
+    mouse.x = e.clientX; mouse.y = e.clientY; mouse.inside = true;
+  }, { passive: true });
+  document.addEventListener("mouseleave", () => { mouse.inside = false; mouse.x = mouse.y = -9999; });
+  window.addEventListener("touchmove", (e) => {
+    if (!e.touches[0]) return;
+    mouse.x = e.touches[0].clientX; mouse.y = e.touches[0].clientY; mouse.inside = true;
+  }, { passive: true });
+
+  function critterAt(px, py) {
+    let best = null, near = 1;
+    for (let i = critters.length - 1; i >= 0; i--) {
+      const c = critters[i];
+      const cy = c.y - c.parts.height * 0.45 * c.size - (c.hop + c.parts.float) * liftOf(c);
+      const r = Math.max(22, c.parts.height * 0.5 * c.size);
+      const dx = (px - c.x) / 1.4, dy = py - cy, d = (dx * dx + dy * dy) / (r * r);
+      if (d < near) { near = d; best = c; }
+    }
+    return best;
+  }
+
+  function propAt(px, py) {
+    for (let i = props.length - 1; i >= 0; i--) {
+      const p = props[i];
+      const r = p.def.shadow * PROP_SIZE + 8;
+      const dx = px - p.x, dy = py - (p.y - r * 0.5);
+      if (dx * dx + dy * dy < r * r) return p;
+    }
+    return null;
+  }
+
+  function grabAt(px, py) {
+    const p = propAt(px, py);
+    if (p) return { kind: "prop", prop: p };
+    const c = critterAt(px, py);
+    if (c) return { kind: "critter", critter: c };
+    return null;
+  }
+
+  const drag = { active: false, moved: false, target: null, sx: 0, sy: 0, vx: 0, vy: 0, t: 0, lx: 0, ly: 0 };
+  let overDock = false;
+
+  function dockHit(px, py) {
+    if (!dockEl) return false;
+    const r = dockEl.getBoundingClientRect();
+    return px >= r.left - 12 && px <= r.right + 12 && py >= r.top - 12 && py <= r.bottom + 12;
+  }
+
+  function updatePointerCapture() {
+    const want = (drag.active || (mouse.inside && grabAt(mouse.x, mouse.y))) ? "auto" : "none";
+    if (canvas.style.pointerEvents !== want) canvas.style.pointerEvents = want;
+    canvas.style.cursor = drag.active ? "grabbing" : (want === "auto" ? "grab" : "");
+  }
+
+  const gravity = () => 2500 * clamp(H / 900, 0.7, 1.7);
+  const midFloor = () => floorTop() + (H - floorTop()) * 0.45;
+  const propPx = (y) => depthAt(y) * PROP_SIZE * COS_TILT;
+  const reach = (feet, tall) => Math.sqrt(2 * gravity() * Math.max(30, feet - tall * 0.8));
+  const wrapTurn = (a) => a - Math.round(a / 6.28318) * 6.28318;
+
+  function beginDrag(e) {
+    const hit = grabAt(e.clientX, e.clientY);
+    if (!hit) return;
+    e.preventDefault();
+    drag.active = true;
+    drag.moved = false;
+    drag.target = hit;
+    drag.sx = drag.lx = e.clientX; drag.sy = drag.ly = e.clientY;
+    drag.vx = drag.vy = 0; drag.t = performance.now();
+    if (hit.kind === "prop") {
+      const p = hit.prop;
+      p.home = p.y; p.from = [p.x, p.y]; p.held = true; p.x = e.clientX; p.y = e.clientY;
+    } else {
+      const c = hit.critter, feet = c.fly ? c.y - c.air : c.y - c.hop * liftOf(c);
+      c.perchWas = c.perch;
+      c.from = { x: c.x, y: c.y };
+      c.home = c.perch || c.leap ? midFloor() : c.y;
+      c.grip = feet - e.clientY; c.gripX = c.x - e.clientX;
+      if (!c.fly) { c.ang = c.turn || 0; c.av = 0; }
+      c.turn = 0; c.fly = 0; c.hop = 0; c.hopV = 0; c.handX = e.clientX; c.handV = 0;
+      c.held = true; c.vx = 0; c.vy = 0; c.x = e.clientX; c.y = e.clientY;
+    }
+    try { canvas.setPointerCapture(e.pointerId); } catch (err) {  }
+  }
+
+  function moveDrag(e) {
+    if (!drag.active) return;
+    if (!drag.moved && Math.hypot(e.clientX - drag.sx, e.clientY - drag.sy) > 6) drag.moved = true;
+    const nowT = performance.now(), span = Math.max(8, nowT - drag.t) / 1000;
+    drag.vx += ((e.clientX - drag.lx) / span - drag.vx) * 0.45;
+    drag.vy += ((e.clientY - drag.ly) / span - drag.vy) * 0.45;
+    drag.lx = e.clientX; drag.ly = e.clientY; drag.t = nowT;
+    const t = drag.target;
+    if (t.kind === "prop") { t.prop.x = e.clientX; t.prop.y = e.clientY; }
+    else { t.critter.x = e.clientX; t.critter.y = e.clientY; }
+
+    const on = dockHit(e.clientX, e.clientY);
+    if (on !== overDock) {
+      overDock = on;
+      if (dockEl) dockEl.classList.toggle("is-bin", on);
+    }
+  }
+
+  function endDrag(e) {
+    if (!drag.active) return;
+    const t = drag.target;
+    const px = e ? e.clientX : mouse.x, py = e ? e.clientY : mouse.y;
+    drag.active = false;
+    drag.target = null;
+    if (dockEl) dockEl.classList.remove("is-bin");
+    const wasOverDock = overDock;
+    overDock = false;
+
+    if (t.kind === "prop") {
+      const p = t.prop;
+      p.held = false;
+      if (drag.moved && wasOverDock) {
+        spawnPuff(p.x, p.y, TEX_STAR, 4, { size: 12 });
+        removeProp(p);
+        return;
+      }
+      if (!drag.moved) {
+        p.x = p.from[0]; p.y = p.from[1];
+        if (p.kind === "toy") { p.vx = rand(-220, 220); p.vy = rand(-220, 220); }
+      } else {
+        const fresh = performance.now() - drag.t < 90, k = propPx(p.home), feet = p.y + p.def.shadow * 0.8 * k;
+        p.y = clamp(Math.max(p.home, feet), floorTop() + 8, H - 24);
+        p.x = clamp(p.x, 26, W - 26);
+        p.drop = Math.max(0.01, (p.y - feet) / k);
+        p.vx = fresh ? clamp(drag.vx, -1300, 1300) * (p.kind === "toy" ? 1 : 0.7) : 0; p.vy = 0;
+        p.fall = fresh ? -clamp(-drag.vy, -1200, reach(feet, 40)) / k : 0;
+      }
+      spawnPuff(p.x, p.y, TEX_STAR, 2, { size: 9 });
+      return;
+    }
+
+    const c = t.critter;
+    c.held = false;
+    if (drag.moved && wasOverDock) {
+      spawnPuff(c.x, c.y - c.parts.height * 0.4, TEX_STAR, 5, { size: 13 });
+      despawn(c);
+      return;
+    }
+    if (!drag.moved) {
+      const p = c.perchWas && perchById(c.perchWas.id);
+      c.x = c.from.x; c.y = c.from.y; c.ang = 0;
+      if (p) { settle(c, p, c.perchWas.u * p.len); c.mood = MOOD_PET; spawnPuff(c.x, c.y - c.parts.height * 0.75, TEX_HEART, 4, { size: 16 }); return; }
+    }
+    const lift = liftOf(c), mid = c.parts.height * c.size * 0.42 * COS_TILT + c.parts.float * lift;
+    const feet = drag.moved ? c.y + c.grip - (c.grip - mid) * (1 - Math.cos(c.ang)) : c.y;
+    if (drag.moved) c.x += c.gripX + Math.sin(c.ang) * (c.grip - mid);
+    if (drag.moved && Math.abs(drag.vx) < 260 && Math.abs(drag.vy) < 420) {
+      let near = null;
+      perches.forEach((p) => {
+        const on = dropOnto(p, c.x);
+        if (on && on.y - feet > -34 && on.y - feet < 26 && (!near || Math.abs(on.y - feet) < near.gap)) near = { p: p, d: on.d, gap: Math.abs(on.y - feet) };
+      });
+      if (near) { c.turn = wrapTurn(c.ang); settle(c, near.p, near.d); return; }
+    }
+    c.path = null; c.pathGoal = null;
+    if (drag.moved) {
+      const fresh = performance.now() - drag.t < 90;
+      const tossX = fresh ? clamp(drag.vx, -1800, 1800) : 0, tossY = fresh ? clamp(-drag.vy, -1500, reach(feet, c.parts.height * c.size)) : 0;
+      c.y = clamp(Math.max(c.home, feet), floorTop() + 10, H - 16);
+      c.air = Math.max(0, c.y - feet); c.vUp = tossY; c.vx = tossX; c.vy = 0; c.fly = 1; c.skips = 0;
+      c.av = clamp(c.av * 0.7 - tossX * 0.0062, -13, 13);
+      c.state = "idle"; c.timer = rand(0.6, 1.2);
+    } else {
+      c.mood = MOOD_PET;
+      c.hopV = 190;
+      c.state = "happy";
+      c.timer = 1.4;
+      spawnPuff(c.x, c.y - c.parts.height * 0.75, TEX_HEART, 4, { size: 16 });
+    }
+    void px; void py;
+  }
+
+  canvas.addEventListener("pointerdown", beginDrag);
+  canvas.addEventListener("pointermove", moveDrag, { passive: true });
+  window.addEventListener("pointerup", endDrag);
+  window.addEventListener("pointercancel", () => endDrag(null));
+
+  let running = true;
+  let last = performance.now();
+  let rafId = null;
+
+  refreshObstacles();
+
+  function step(now) {
+    rafId = requestAnimationFrame(step);
+    let dt = (now - last) / 1000;
+    last = now;
+    if (dt > 0.05) dt = 0.05;
+    if (!running) { renderer.render(scene, camera); return; }
+
+    const mdx = mouse.x - mouse.px, mdy = mouse.y - mouse.py;
+    mouse.speed = Math.sqrt(mdx * mdx + mdy * mdy) / dt;
+    mouse.px = mouse.x; mouse.py = mouse.y;
+
+    obstacleTimer -= dt;
+    if (obstacleTimer <= 0) { refreshObstacles(); obstacleTimer = 0.4; }
+
+    carryAll();
+    readPerches();
+    updateProps(dt);
+    for (let i = 0; i < critters.length; i++) updateCritter(critters[i], dt);
+    for (let i = critters.length - 1; i >= 0; i--) if (critters[i].gone && !critters[i].held) { despawn(critters[i]); toast(T().lost); }
+    keepApart(dt);
+    stackUp();
+    updatePetals(dt);
+    updatePuffs(dt);
+    updatePointerCapture();
+
+    renderer.render(scene, camera);
+  }
+
+  const roam = () => { const s = stage(); return s ? s.roam() : { l: 12, r: W - 12, b: H - 12 }; };
+  function spread(c) {
+    const p = c.parts, k = c.size * SIZE, h = p.yaw.rotation.y, sn = Math.abs(Math.sin(h)), cs = Math.abs(Math.cos(h));
+    const w = p.foot[0] * k, l = p.foot[1] * k * 1.12;
+    return { x: Math.hypot(w * cs, l * sn) * 0.94, y: Math.hypot(w * sn, l * cs) * SIN_TILT * 0.9 + p.height * c.size * 0.17 };
+  }
+  function keepApart(dt) {
+    const list = critters.filter((c) => !c.held && !c.fly && !c.leap && !c.gone), pen = roam(), top = floorTop(), step = Math.min(1, dt * 9);
+    list.forEach((c) => { c.span = spread(c); });
+    for (let round = 0; round < 3; round++) {
+      for (let i = 0; i < list.length; i++) for (let j = i + 1; j < list.length; j++) {
+        const a = list[i], b = list[j];
+        if (!a.perch !== !b.perch) continue;
+        if (a.perch) {
+          const gap = (a.span.x + b.span.x) * 1.2, far = Math.hypot(a.x - b.x, a.y - b.y);
+          if (far >= gap) continue;
+          const pa = perchById(a.perch.id), pb = perchById(b.perch.id);
+          if (!pa || !pb) continue;
+          const da = a.perch.u * pa.len, db = b.perch.u * pb.len, low = da < db ? a : b, high = low === a ? b : a, pl = low === a ? pa : pb, ph = low === a ? pb : pa;
+          const move = (gap - far) * step * 0.5, up = Math.min(ph.reach, Math.max(da, db) + move);
+          if (ph.kind === "tree") high.perch.u = up / ph.len;
+          const down = Math.min(da, db) - move;
+          if (down < 4) { if (low.state === "climb" && low.perch.u * pl.len < 30) low.perch.u = 0; else jumpDown(low); } else { low.perch.u = down / pl.len; if (low.perch.goal * pl.len > down) low.perch.goal = Math.max(4, down) / pl.len; }
+          continue;
+        }
+        const rx = a.span.x + b.span.x, ry = a.span.y + b.span.y;
+        let dx = (b.x - a.x) / rx, dy = (b.y - a.y) / ry, d = Math.hypot(dx, dy);
+        if (d >= 1) continue;
+        if (d < 0.02) { const t = (i * 2.4 + j) % 6.28; dx = Math.cos(t) * 0.02; dy = Math.sin(t) * 0.02; d = 0.02; }
+        const k = (1 - d) / d * step * 0.5, mx = dx * rx * k, my = dy * ry * k;
+        const ha = a.state === "sleep" ? 0.4 : 1, hb = b.state === "sleep" ? 0.4 : 1, sum = 2 / (ha + hb);
+        a.x -= mx * ha * sum; a.y -= my * ha * sum; b.x += mx * hb * sum; b.y += my * hb * sum;
+        [a, b].forEach((c, q) => {
+          const nx = q ? dx / d : -dx / d, ny = q ? dy / d : -dy / d, into = c.vx * nx + c.vy * ny;
+          if (into < 0) { c.vx -= nx * into * 0.8; c.vy -= ny * into * 0.8; }
+          c.x = clamp(c.x, pen.l, Math.max(pen.l + 20, pen.r)); c.y = clamp(c.y, top, Math.max(top + 10, pen.b));
+        });
+      }
+    }
+  }
+  function stackUp() {
+    const low = critters.filter((c) => !c.held && !c.fly && !c.perch && !c.leap).map((c) => ({ y: c.y, at: c.parts.root.position }))
+      .concat(props.filter((p) => !p.held).map((p) => ({ y: p.y + 0.5, at: p.mesh.position }))).sort((a, b) => a.y - b.y);
+    low.forEach((q, i) => { q.at.z = 200 + i * 120; });
+    critters.filter((c) => c.perch || c.leap).sort((a, b) => a.y - b.y).forEach((c, i) => { c.parts.root.position.z = 9000 + i * 40; });
+  }
+  const reachOf = (c) => 22 + (c.span ? c.span.x * 0.95 : 12);
+  function carryAll() {
+    const s = stage(), to = s && s.carry();
+    if (!to) return;
+    const move = (o, a, b) => { const q = to(o[a], o[b]); o[a] = q[0]; o[b] = q[1]; };
+    critters.forEach((c) => {
+      c.size *= to.k; c.path = null; c.pathGoal = null;
+      if (c.held) { c.home = to(c.x, c.home)[1]; c.grip *= to.k; return; }
+      if (c.leap) move(c.leap, "x", "y");
+      if (c.perch || c.leap) return;
+      move(c, "x", "y"); move(c, "tx", "ty");
+      c.lastX = c.x; c.lastY = c.y; c.air *= to.k;
+    });
+    props.forEach((p) => { if (p.held) p.home = to(p.x, p.home)[1]; else move(p, "x", "y"); });
+  }
+
+  let perches = [];
+  const perchById = (id) => perches.find((p) => p.id === id) || null;
+  const liftOf = (c) => c.spec.scale * SIZE * c.size * COS_TILT;
+
+  function readPerches() {
+    const s = stage();
+    perches = s ? s.perches() : [];
+    perches.forEach((p) => {
+      p.at = [0];
+      for (let i = 1; i < p.pts.length; i++) p.at.push(p.at[i - 1] + Math.hypot(p.pts[i][0] - p.pts[i - 1][0], p.pts[i][1] - p.pts[i - 1][1]));
+      p.len = p.at[p.at.length - 1];
+      p.start = p.from ? p.at[p.from] : 0;
+      p.reach = p.len;
+      for (let i = p.from || 0; i < p.pts.length; i++) {
+        if (p.pts[i][0] < 30 || p.pts[i][0] > W - 30 || p.pts[i][1] < 24) { p.reach = p.at[Math.max(0, i - 1)]; break; }
+      }
+    });
+  }
+
+  function pointOn(p, d) {
+    const v = clamp(d, 0, p.len);
+    let i = 1;
+    while (i < p.pts.length - 1 && p.at[i] < v) i++;
+    const a = p.pts[i - 1], b = p.pts[i], t = (v - p.at[i - 1]) / Math.max(1e-3, p.at[i] - p.at[i - 1]);
+    const dx = b[0] - a[0], dy = b[1] - a[1], l = Math.hypot(dx, dy) || 1, s = dx < 0 ? -1 : 1;
+    const r = (a[2] + (b[2] - a[2]) * t) * 0.8, nx = (dy / l) * s, ny = (-dx / l) * s;
+    return { x: a[0] + dx * t + nx * r, y: a[1] + dy * t + ny * r, slope: Math.atan2(-dy * s, dx * s), dir: s };
+  }
+
+  function dropOnto(p, x) {
+    for (let i = 1; i < p.pts.length; i++) {
+      const a = p.pts[i - 1], b = p.pts[i];
+      if ((a[0] - x) * (b[0] - x) > 0) continue;
+      const t = clamp((x - a[0]) / (b[0] - a[0] || 1), 0, 1);
+      const d = p.at[i - 1] + (p.at[i] - p.at[i - 1]) * t;
+      if (d < p.start - 1 || d > p.reach) continue;
+      return { d: d, y: pointOn(p, d).y };
+    }
+    return null;
+  }
+
+  function settle(c, p, d) {
+    c.perch = { id: p.id, u: d / p.len, goal: d / p.len };
+    c.fly = 0; c.hop = 0; c.hopV = 0; c.leap = null; c.skip = null;
+    c.target = null; c.chewCard = null; c.path = null; c.pathGoal = null;
+    if (c.foe) endSquabble(c);
+    c.state = "idle"; c.timer = rand(1.2, 3);
+    const at = pointOn(p, d), s = stage();
+    c.x = at.x; c.y = at.y;
+    if (s) s.press(p, 0, true, c.x, c.y);
+    spawnPuff(c.x, c.y, p.kind === "tree" ? TEX_PETAL : TEX_DUST, 2, { size: 13, max: 0.7, vy: 10 });
+  }
+
+  function leapTo(c, p, d) {
+    c.leap = { id: p.id, d: d / p.len, x: c.x, y: c.y, t: 0, time: clamp(Math.hypot(pointOn(p, d).x - c.x, pointOn(p, d).y - c.y) / 420, 0.5, 1.1) };
+    c.perch = null; c.state = "idle"; c.timer = 3; c.hop = 0; c.hopV = 0; c.fly = 0;
+  }
+
+  function jumpDown(c, push) {
+    const y = c.y;
+    c.skip = c.perch ? c.perch.id : c.leap ? c.leap.id : null;
+    c.perch = null; c.leap = null;
+    const spot = nudgeOutOfCards(c.x, clamp(rand(floorTop() + 24, H - 40), floorTop() + 10, H - 20));
+    c.x = clamp(c.x, 20, W - 20); c.y = spot.y;
+    c.air = Math.max(0, c.y - y); c.vUp = 300; c.ang = c.turn || 0; c.av = 0; c.turn = 0; c.skips = 2;
+    c.fly = 1; c.vx = push || (Math.random() < 0.5 ? -1 : 1) * rand(50, 130); c.vy = 0;
+    c.state = "wander"; c.timer = rand(1.5, 3); pickTarget(c);
+  }
+
+  function wantClimb(c) {
+    if (!perches.length || c.spec.gait === "float") return false;
+    const floorKinds = perches.filter((p) => !critters.some((o) => o !== c && o.perch && o.perch.id === p.id && p.kind !== "tree"));
+    if (!floorKinds.length) return false;
+    const p = Math.random() < 0.5 ? pickOne(floorKinds.filter((q) => q.kind === "tree")) || pickOne(floorKinds) : pickOne(floorKinds);
+    if (p.kind === "tree") { c.tx = p.pts[0][0]; c.ty = clamp(p.pts[0][1] + 6, floorTop() + 4, H - 20); }
+    else {
+      c.tx = clamp(rand(p.pts[0][0], p.pts[p.pts.length - 1][0]), 40, W - 40);
+      c.ty = floorTop() + 40;
+      const free = nudgeOutOfCards(c.tx, c.ty);
+      c.tx = free.x; c.ty = Math.max(free.y, floorTop() + 12);
+    }
+    c.state = "goClimb"; c.climbTo = p.id; c.timer = 9;
+    return true;
+  }
+
+  function beginClimb(c) {
+    const p = perchById(c.climbTo);
+    if (!p) { c.state = "wander"; pickTarget(c); return; }
+    if (p.kind === "tree") {
+      c.perch = { id: p.id, u: 0, goal: rand(p.start + 10, p.reach) / p.len };
+      c.state = "climb"; c.timer = 30; c.hop = 0; c.hopV = 0;
+    } else leapTo(c, p, rand(p.len * 0.12, p.len * 0.88));
+  }
+
+  function nextPerchMove(c, p) {
+    const r = Math.random();
+    if (nearestProp(c, "food", 1100) || r < 0.16) { jumpDown(c); return; }
+    if (p.kind === "tree") {
+      const here = c.perch.u * p.len;
+      const below = perches.filter((b) => b.kind === "top" && !critters.some((o) => o !== c && o.perch && o.perch.id === b.id))
+        .map((b) => ({ b: b, gap: Math.abs((b.pts[0][0] + b.pts[2][0]) / 2 - c.x), drop: b.pts[1][1] - c.y }))
+        .filter((q) => q.drop > -40 && q.drop < 420 && q.gap < 220).sort((a, b) => a.gap - b.gap)[0];
+      if (below && here > p.start && r < 0.62) { leapTo(c, below.b, below.b.len * rand(0.3, 0.7)); return; }
+      c.perch.goal = rand(p.start + 6, p.reach) / p.len;
+    } else {
+      if (r < 0.34) { jumpDown(c); return; }
+      c.perch.goal = rand(0.1, 0.9);
+    }
+    c.state = "climb"; c.timer = 14;
+  }
+
+  function perchStep(c, dt) {
+    if (c.leap) {
+      const p = perchById(c.leap.id);
+      if (!p) { jumpDown(c); return; }
+      const l = c.leap, to = pointOn(p, l.d * p.len);
+      l.t = Math.min(1, l.t + dt / l.time);
+      const lift = Math.max(46, l.y - to.y > 0 ? 40 : 60);
+      const x = l.x + (to.x - l.x) * l.t, y = l.y + (to.y - l.y) * l.t - Math.sin(l.t * Math.PI) * lift;
+      c.vx = (x - c.x) / Math.max(dt, 0.001); c.vy = 0;
+      c.x = x; c.y = y; c.slope = 0;
+      if (l.t >= 1) settle(c, p, l.d * p.len);
+      return;
+    }
+    const p = perchById(c.perch.id);
+    if (!p) { jumpDown(c); return; }
+    c.timer -= dt;
+    let d = c.perch.u * p.len, moving = 0;
+    const goal = Math.min(c.perch.goal * p.len, p.reach);
+    if (c.state === "climb" || c.state === "wander") {
+      const here = pointOn(p, d), steep = Math.abs(Math.sin(here.slope));
+      const v = c.speed * (1 - steep * 0.42) * 0.8;
+      if (Math.abs(goal - d) < v * dt + 1) {
+        d = goal; c.state = pickOne(["idle", "idle", "groom", "sleep"]); c.timer = c.state === "sleep" ? rand(5, 9) : rand(2.5, 5.5);
+      } else { moving = Math.sign(goal - d) * v; d += moving * dt; }
+    } else if (c.timer <= 0) {
+      if (c.state === "happy") { c.state = "idle"; c.timer = rand(1, 2); }
+      else nextPerchMove(c, p);
+      if (!c.perch) return;
+    }
+    c.perch.u = d / p.len;
+    const at = pointOn(p, d);
+    c.vx = moving * at.dir; c.vy = 0;
+    c.x = at.x; c.y = at.y;
+    c.slope = at.slope;
+    const s = stage();
+    if (s) s.press(p, 0, false, c.x, c.y);
+    if (c.x < -30 || c.x > W + 30 || c.y < -20) jumpDown(c);
+  }
+
+  function nearestProp(c, kind, radius) {
+    let best = null, bestD = radius * radius;
+    for (let i = 0; i < props.length; i++) {
+      const p = props[i];
+      if (p.kind !== kind) continue;
+      const dx = p.x - c.x, dy = p.y - c.y;
+      const d = dx * dx + dy * dy;
+      if (d < bestD) { bestD = d; best = p; }
+    }
+    return best;
+  }
+
+  function findRival(c, dt, naughty) {
+    for (let i = 0; i < critters.length; i++) {
+      const o = critters[i];
+      if (o === c || o.held || o.foe || o.foeCool > 0) continue;
+      if (o.state === "squabble" || o.state === "happy" || o.state === "sleep") continue;
+      const d = Math.hypot(o.x - c.x, o.y - c.y);
+      if (d > (c.span && o.span ? (c.span.x + o.span.x) * 1.12 : 66)) continue;
+      const sameFood = c.state === "eat" && o.state === "eat" && c.target && c.target === o.target;
+      const mean = (naughty + (o.spec.trait.naughty != null ? o.spec.trait.naughty : 0.5)) * 0.5;
+      const chance = (sameFood ? 3.2 : 0.28) * mean;
+      if (Math.random() < chance * dt) return o;
+    }
+    return null;
+  }
+
+  function startSquabble(a, b) {
+    const dur = rand(1.3, 2.4);
+    [[a, b], [b, a]].forEach((pair) => {
+      const x = pair[0];
+      x.foe = pair[1];
+      x.state = "squabble";
+      x.timer = dur;
+      x.target = null;
+      x.path = null; x.pathGoal = null;
+    });
+    spawnPuff((a.x + b.x) / 2, (a.y + b.y) / 2, TEX_ANGRY, 2, { size: 16, max: 0.7 });
+  }
+
+  function endSquabble(c) {
+    const o = c.foe;
+    c.foe = null;
+    c.foeCool = 6;
+    if (o) {
+      o.foe = null;
+      o.foeCool = 6;
+      const dx = o.x - c.x, dy = o.y - c.y;
+      const d = Math.hypot(dx, dy) || 1;
+      c.vx = -dx / d * 150; c.vy = -dy / d * 150;
+      o.vx = dx / d * 150; o.vy = dy / d * 150;
+      if (o.state === "squabble") {
+        o.state = "wander"; o.timer = rand(1.6, 3); o.startle = 0.7;
+        pickTarget(o);
+      }
+      spawnPuff((c.x + o.x) / 2, (c.y + o.y) / 2, TEX_STAR, 4, { size: 12 });
+    }
+    c.startle = 0.7;
+  }
+
+  function bounceSoft(c, dt) {
+    c.sq = c.sq || 0; c.sqv = c.sqv || 0;
+    c.sqv += (-c.sq * 460 - c.sqv * 17) * dt;
+    c.sq = clamp(c.sq + c.sqv * dt, -0.16, 0.30);
+    const r = c.parts.root.scale, k = c.spec.scale * SIZE * c.size;
+    r.set(k * (1 + c.sq * 0.45), k * (1 - c.sq), k * (1 + c.sq * 0.45));
+  }
+
+  function hangPose(c, dt, up, pivot, wild) {
+    const p = c.parts, h = pivot / liftOf(c);
+    p.root.rotation.z = 0;
+    bounceSoft(c, dt);
+    p.yaw.rotation.y = c.heading;
+    p.bob.position.set(Math.sin(c.ang) * h, up / liftOf(c) + p.float + h - Math.cos(c.ang) * h, 0);
+    p.bob.rotation.set(0, 0, c.ang);
+    const far = clamp(1 - up / (H * 0.7), 0.35, 1);
+    p.shadow.scale.set(p.foot[0] * far, p.foot[1] * far, 1);
+    p.shadow.material.opacity = 0.45 * far * far;
+    if (p.bodyGroup) p.bodyGroup.scale.set(1, 1, 1);
+    c.wingPhase += dt * 34;
+    p.legs.forEach((L) => { L.pivot.rotation.x = L.base + Math.sin(c.born * (7 + wild * 9) + L.phase) * (0.24 + wild * 0.42) + wild * (L.phase ? 0.25 : -0.25); });
+    p.wings.forEach((w, i) => { w.rotation.z = (i % 2 ? 1 : -1) * (0.25 + Math.sin(c.wingPhase) * (0.2 + wild * 0.75)); });
+    p.tentacles.forEach((t, i) => { t.rotation.x = Math.sin(c.born * 5 + i) * 0.35; });
+    p.ears.forEach((e, i) => { e.rotation.x = clamp((c.vUp || 0) * 0.0005, -0.5, 0.5) + Math.sin(c.born * 9 + i) * 0.08; });
+    p.tail.rotation.set(clamp((c.vUp || 0) * -0.0005, -0.5, 0.5), Math.sin(c.born * 9) * 0.3, 0);
+    p.head.rotation.x += (clamp((c.vUp || 0) * -0.0004, -0.35, 0.35) - 0.08 - p.head.rotation.x) * Math.min(1, dt * 9);
+    if (p.tail2) p.tail2.rotation.set(clamp((c.vUp || 0) * -0.0005, -0.5, 0.5), Math.sin(c.born * 9 - 0.9) * 0.4, 0);
+    p.legs.forEach((L) => { if (L.knee) L.knee.rotation.x = L.bend * (L.back ? 0.6 : -1) * (0.25 + Math.sin(c.born * (7 + wild * 9) + L.phase + 0.8) * 0.25); });
+    p.eyes.forEach((e) => { e.scale.y = 1; });
+  }
+
+  function dangle(c, dt) {
+    c.mood = Math.max(0, c.mood - dt * MOOD_DECAY);
+    if (c.foe) endSquabble(c);
+    c.perch = c.leap = null; c.slope = 0; c.vUp = 0;
+    c.size += (depthAt(c.home) - c.size) * Math.min(1, dt * 7);
+    const go = 1 - Math.exp(-dt * 13);
+    if (drag.moved) { c.grip += (c.parts.height * c.size * 0.80 * COS_TILT + c.parts.float * liftOf(c) - c.grip) * go; c.gripX -= c.gripX * go; }
+    c.handV += ((c.x - c.handX) / Math.max(dt, 0.004) - c.handV) * Math.min(1, dt * 14);
+    c.handX = c.x;
+    c.av += ((clamp(c.handV * -0.0011, -1.1, 1.1) - c.ang) * 95 - c.av * 8) * dt;
+    c.ang += c.av * dt;
+    const feet = c.y + c.grip, base = Math.max(c.home, feet);
+    c.heading = angleLerp(c.heading, Math.abs(c.handV) > 120 ? Math.atan2(-c.handV, -260) : Math.PI, Math.min(1, dt * 5));
+    c.parts.root.position.set(c.x + c.gripX, -base, 11000);
+    hangPose(c, dt, base - feet, Math.max(0, c.grip - c.parts.float * liftOf(c)), 0.12 + Math.min(0.6, Math.abs(c.handV) / 1500));
+  }
+
+  function soar(c, dt) {
+    const bird = c.parts.wings.length > 0 && c.spec.id !== "penguin" && c.spec.extras.indexOf("sideFlippers") < 0 && c.spec.extras.indexOf("claws") < 0;
+    const G = gravity() * (bird && c.vUp < 0 ? 0.45 : 1), was = c.y - c.air;
+    c.vUp -= G * dt;
+    if (bird) c.vUp = Math.max(c.vUp, -620);
+    c.air += c.vUp * dt;
+    c.vx *= Math.exp(-dt * 0.25);
+    c.x += c.vx * dt;
+    const side = Math.max(22, c.spec.body.w * liftOf(c));
+    if (c.x < side && c.vx < 0) { c.x = side; c.vx *= -0.5; c.av *= -0.6; c.sqv = 2; }
+    if (c.x > W - side && c.vx > 0) { c.x = W - side; c.vx *= -0.5; c.av *= -0.6; c.sqv = 2; }
+    c.size += (depthAt(c.y) - c.size) * Math.min(1, dt * 4);
+    const left = (c.vUp + Math.sqrt(Math.max(0, c.vUp * c.vUp + 2 * G * Math.max(0, c.air)))) / G;
+    if (left < 0.55 || bird) {
+      const flat = Math.round((c.ang + c.av * Math.min(left * 0.4, 0.11)) / 6.28318) * 6.28318;
+      c.av += ((flat - c.ang) * 130 - c.av * 20) * dt;
+    }
+    c.ang += c.av * dt;
+    if (Math.abs(c.vx) > 60) c.heading = angleLerp(c.heading, Math.atan2(-c.vx, -90), Math.min(1, dt * 6));
+    if (c.vUp < 0) {
+      const feet = c.y - Math.max(0, c.air);
+      for (let i = 0; i < perches.length; i++) {
+        const on = perches[i].id !== c.skip && dropOnto(perches[i], c.x);
+        if (on && was <= on.y + 6 && feet >= on.y - 2) { c.turn = wrapTurn(c.ang); c.sqv = Math.min(5, -c.vUp * 0.005); settle(c, perches[i], on.d); return; }
+      }
+    }
+    if (c.air <= 0) {
+      const hit = -c.vUp;
+      c.air = 0; c.sqv = Math.min(6.5, hit * 0.0052);
+      spawnPuff(c.x, c.y, TEX_DUST, hit > 700 ? 5 : 2, { size: 16, max: 0.6, vy: 12 });
+      if (hit > 760 && c.skips < 2) { c.skips++; c.vUp = hit * 0.24; c.vx *= 0.5; }
+      else {
+        const spot = nudgeOutOfCards(c.x, c.y);
+        c.x = spot.x; c.y = spot.y; c.fly = 0; c.hop = 0; c.hopV = 0; c.vUp = 0; c.vx *= 0.35; c.turn = wrapTurn(c.ang); c.ang = 0; c.startle = hit > 700 ? 0.45 : 0;
+        c.path = null; c.pathGoal = null; c.stuckTimer = 0; c.lastX = c.x; c.lastY = c.y;
+        c.parts.bob.position.x = 0;
+        return;
+      }
+    }
+    c.hop = c.air / liftOf(c);
+    c.parts.root.position.set(c.x, -c.y, c.air > 60 ? 10500 : c.parts.root.position.z);
+    hangPose(c, dt, c.air, c.parts.height * c.size * 0.42 * COS_TILT, clamp(0.35 + Math.abs(c.vUp) / 1600, 0, 1));
+  }
+
+  function updateCritter(c, dt) {
+    if (c.parts.fail) { c.gone = true; return; }
+    const p = c.parts;
+    const tr = c.spec.trait;
+    const naughty = tr.naughty != null ? tr.naughty : 0.5;
+    c.born += dt;
+
+    if (c.held) { dangle(c, dt); return; }
+    if (c.fly) { soar(c, dt); return; }
+    c.foeCool = Math.max(0, c.foeCool - dt);
+    const aloft = !!(c.perch || c.leap);
+    if (!aloft) c.timer -= dt;
+    c.mood = Math.max(0, c.mood - dt * MOOD_DECAY);
+    c.fed = Math.max(0, c.fed - dt);
+    c.startle = Math.max(0, c.startle - dt * 1.6);
+
+    const bodyY = c.y - p.height * 0.5;
+    const dmx = mouse.x - c.x, dmy = mouse.y - bodyY;
+    const mdist = Math.sqrt(dmx * dmx + dmy * dmy);
+
+    ground: {
+    if (aloft) { perchStep(c, dt); break ground; }
+    if (mouse.inside && mdist < 110 && mouse.speed > 1400 && c.startle <= 0) {
+      c.startle = 1;
+      c.hopV = 130;
+      spawnPuff(c.x, c.y - p.height, TEX_STAR, 2, { size: 11 });
+    }
+
+    const busy = c.state === "happy" || c.state === "eat" || c.state === "chew" || c.state === "nuzzle";
+
+    if (c.ignoreProp && c.born > c.ignoreUntil) c.ignoreProp = null;
+
+    if (c.state !== "eat") {
+      const food = nearestProp(c, "food", 1100);
+      if (food && food !== c.ignoreProp) { c.state = "eat"; c.target = food; c.timer = 14; }
+    }
+    if (!busy && c.state !== "play") {
+      const toy = nearestProp(c, "toy", 850);
+      if (toy && toy !== c.ignoreProp && Math.random() < (0.5 + naughty) * dt * 1.8) {
+        c.state = "play"; c.target = toy; c.timer = rand(5, 10);
+      }
+    }
+    if (!busy) {
+      if (mouse.inside && mdist < 300 && tr.curiosity > 0.2 && c.state !== "chase") {
+        if (Math.random() < tr.curiosity * dt * 2.2) { c.state = "chase"; c.timer = rand(2, 5); }
+      } else if (mouse.inside && mdist < 190 && tr.curiosity < -0.2) {
+        c.state = "flee"; c.timer = rand(0.8, 1.6);
+      }
+    }
+    if (c.state === "chase" && mouse.inside && mdist < 62) {
+      c.state = "nuzzle"; c.timer = rand(1.6, 3.2);
+    }
+
+    if (c.state === "squabble") {
+      if (!c.foe || c.foe.held || critters.indexOf(c.foe) < 0) {
+        c.foe = null; c.foeCool = 4;
+        c.state = "wander"; c.timer = rand(1.2, 2.4); pickTarget(c);
+      }
+    } else if (!busy && c.foeCool <= 0 && !c.foe) {
+      const rival = findRival(c, dt, naughty);
+      if (rival) startSquabble(c, rival);
+    }
+
+    if (c.timer <= 0) {
+      if (c.state === "squabble") endSquabble(c);
+      if (c.state === "eat" || c.state === "play") { c.target = null; }
+      c.chewCard = null;
+      const r = Math.random();
+      if (c.state === "idle" || c.state === "sleep" || c.state === "groom") {
+        c.state = "wander"; c.timer = rand(1.5, 4.5); pickTarget(c);
+      } else if (r < 0.14 * naughty && chewables.length && avoidOn) {
+        if (pickChewSpot(c)) {
+          const far = Math.hypot(c.tx - c.x, c.ty - c.y);
+          c.state = "goChew";
+          c.timer = Math.min(16, 2.5 + far / (c.speed * 0.7));
+        } else { c.state = "wander"; c.timer = 3; pickTarget(c); }
+      } else if (r > 0.64 && critters.filter((o) => o.perch || o.leap || o.state === "goClimb").length < Math.max(2, critters.length * 0.6) && wantClimb(c)) {
+        c.foeCool = Math.max(c.foeCool, 6);
+      } else if (r < 0.20 + naughty * 0.12 && (c.fed > 0 || tr.energy > 0.7)) {
+        c.state = "zoomies"; c.timer = rand(1.4, 2.6);
+      } else if (r < 0.34 * (1.2 - tr.energy)) {
+        c.state = "sleep"; c.timer = rand(2.5, 6);
+      } else if (r < 0.46) {
+        c.state = "groom"; c.timer = rand(1.2, 2.6);
+      } else if (r < 0.56) {
+        c.state = "idle"; c.timer = rand(0.8, 2.4);
+      } else {
+        c.state = "wander"; c.timer = rand(1.8, 5); pickTarget(c);
+      }
+    }
+
+    let wantX = 0, wantY = 0, gas = 0;
+    let goalX = 0, goalY = 0, hasGoal = false;
+
+    if (c.state === "wander" || c.state === "goChew" || c.state === "goClimb") {
+      goalX = c.tx; goalY = c.ty; hasGoal = true;
+      gas = 1;
+      const dist = Math.hypot(c.tx - c.x, c.ty - c.y);
+      if (c.state === "goChew") {
+        if (dist < 40) { c.state = "chew"; c.timer = rand(1.8, 3.6); c.biteTimer = 0; }
+      } else if (c.state === "goClimb") {
+        if (dist < 34) { beginClimb(c); break ground; }
+      } else if (dist < 26) pickTarget(c);
+    } else if (c.state === "eat" && c.target) {
+      if (props.indexOf(c.target) < 0) { c.target = null; c.state = "wander"; pickTarget(c); }
+      else {
+        goalX = c.target.x; goalY = c.target.y; hasGoal = true;
+        const d = Math.hypot(goalX - c.x, goalY - c.y);
+        gas = d > reachOf(c) - 6 ? 1.4 : 0;
+        if (d <= reachOf(c)) {
+          c.biteTimer -= dt;
+          if (c.biteTimer <= 0) {
+            c.biteTimer = 0.45;
+            c.target.bites -= 1;
+            c.mood = Math.max(c.mood, MOOD_EAT);
+            c.fed = FED_TIME;
+            c.hopV = Math.max(c.hopV, 60);
+            spawnPuff(c.target.x, c.target.y - 10, TEX_HEART, 2, { size: 13 });
+          }
+        }
+      }
+    } else if (c.state === "play" && c.target) {
+      if (props.indexOf(c.target) < 0) { c.target = null; c.state = "wander"; pickTarget(c); }
+      else {
+        goalX = c.target.x; goalY = c.target.y; hasGoal = true;
+        const bx = goalX - c.x, by = goalY - c.y;
+        const d = Math.hypot(bx, by) || 1;
+        gas = 1.35;
+        if (d < reachOf(c)) {
+          c.target.vx += (bx / d) * 260;
+          c.target.vy += (by / d) * 260;
+          c.mood = Math.max(c.mood, MOOD_PLAY);
+          if (Math.random() < 0.4) spawnPuff(c.x, c.y - p.height * 0.8, TEX_HEART, 1, { size: 12 });
+        }
+      }
+    } else if (c.state === "chew") {
+      gas = 0;
+      c.biteTimer -= dt;
+      if (c.biteTimer <= 0) {
+        c.biteTimer = 0.42;
+        shakeCard(c.chewCard, c.x, c.y - p.height * 0.4);
+        c.hopV = Math.max(c.hopV, 40);
+      }
+    } else if (c.state === "chase") {
+      goalX = mouse.x; goalY = mouse.y + p.height * 0.4; hasGoal = true;
+      gas = mdist > 55 ? 1.25 : 0;
+      if (!mouse.inside) { c.state = "wander"; pickTarget(c); }
+    } else if (c.state === "nuzzle") {
+      goalX = mouse.x; goalY = mouse.y + p.height * 0.35; hasGoal = true;
+      gas = mdist > 34 ? 0.7 : 0;
+      if (!mouse.inside) { c.state = "wander"; pickTarget(c); }
+      if (Math.random() < dt * 3.2) spawnPuff(c.x, c.y - p.height * 0.85, TEX_HEART, 1, { size: 13 });
+      c.mood = Math.max(c.mood, MOOD_NUZZLE);
+    } else if (c.state === "squabble") {
+      gas = 0;
+      if (c.foe && c.x <= c.foe.x) {
+        const mx = (c.x + c.foe.x) / 2, my = (c.y + c.foe.y) / 2;
+        if (Math.random() < dt * 16) {
+          spawnPuff(mx, my - 8, TEX_DUST, 1, { size: rand(16, 26), max: 0.5, vy: rand(20, 50) });
+        }
+        if (Math.random() < dt * 3) {
+          spawnPuff(mx, my - p.height * 0.7, TEX_ANGRY, 1, { size: 13, max: 0.6 });
+        }
+      }
+    } else if (c.state === "flee") {
+      wantX = -dmx; wantY = -dmy;
+      gas = 1.55;
+    } else if (c.state === "zoomies") {
+      const a = c.born * 7;
+      wantX = Math.cos(a) * 100; wantY = Math.sin(a) * 100;
+      gas = 1.7;
+    } else {
+      gas = 0;
+    }
+
+    if (hasGoal) {
+      const wp = steerTo(c, goalX, goalY, dt);
+      wantX = (wp ? wp.x : goalX) - c.x;
+      wantY = (wp ? wp.y : goalY) - c.y;
+    } else {
+      c.path = null; c.pathGoal = null;
+    }
+
+    const wl = Math.hypot(wantX, wantY) || 1;
+    const accel = { x: (wantX / wl) * c.speed * gas, y: (wantY / wl) * c.speed * gas };
+
+    avoid(c, accel);
+
+    const pen = roam();
+    if (c.x < pen.l + 22) accel.x += (pen.l + 22 - c.x) * 6;
+    if (c.x > pen.r - 22) accel.x -= (c.x - (pen.r - 22)) * 6;
+    if (c.y < floorTop() + 10) accel.y += (floorTop() + 10 - c.y) * 6;
+    if (c.y > pen.b - 22) accel.y -= (c.y - (pen.b - 22)) * 6;
+
+    const responsiveness = (c.state === "flee" || c.state === "zoomies") ? 7 : 3.4;
+    c.vx += (accel.x - c.vx) * Math.min(1, responsiveness * dt);
+    c.vy += (accel.y - c.vy) * Math.min(1, responsiveness * dt);
+    if (gas === 0) { c.vx *= Math.pow(0.02, dt); c.vy *= Math.pow(0.02, dt); }
+
+    c.x += c.vx * dt;
+    c.y += c.vy * dt;
+    c.x = clamp(c.x, pen.l, Math.max(pen.l + 20, pen.r));
+    c.y = clamp(c.y, floorTop(), Math.max(floorTop() + 10, pen.b));
+
+    c.stuckTimer += dt;
+    if (c.stuckTimer >= 1.6) {
+      if (gas > 0 && Math.hypot(c.x - c.lastX, c.y - c.lastY) < 12) {
+        if (c.target) { c.ignoreProp = c.target; c.ignoreUntil = c.born + 8; }
+        c.target = null;
+        c.chewCard = null;
+        c.state = "wander";
+        c.timer = rand(1.5, 3);
+        c.vx = 0; c.vy = 0;
+        pickTarget(c);
+      }
+      c.stuckTimer = 0; c.lastX = c.x; c.lastY = c.y;
+    }
+    }
+
+    const sp = Math.hypot(c.vx, c.vy);
+
+    let faceX = c.vx, faceY = c.vy;
+    if (sp < 6) {
+      if (c.state === "squabble" && c.foe) { faceX = c.foe.x - c.x; faceY = c.foe.y - c.y; }
+      else if (c.state === "eat" && c.target) { faceX = c.target.x - c.x; faceY = c.target.y - c.y; }
+      else if (c.state === "chew" && c.chewCard) {
+        faceX = (c.chewCard.l + c.chewCard.r) / 2 - c.x;
+        faceY = (c.chewCard.t + c.chewCard.b) / 2 - c.y;
+      } else if ((c.state === "nuzzle" || c.state === "chase") && mouse.inside) { faceX = dmx; faceY = dmy; }
+      else { faceX = 0; faceY = 0; }
+    }
+    if (aloft && !(c.perch || c.leap)) { faceX = c.vx; faceY = 0; }
+    if (c.perch || c.leap) { faceX = Math.abs(c.vx) > 4 ? c.vx : 0; faceY = c.state === "climb" ? 0 : 26; if (!faceX) faceX = c.spec.head.none ? 0 : Math.sin(c.born * 0.5) * 30; }
+    if (Math.hypot(faceX, faceY) > 3) {
+      let target = Math.atan2(-faceX, -faceY / SIN_TILT);
+      if (c.spec.gait === "scuttle") target += Math.PI / 2;
+      c.heading = angleLerp(c.heading, target, Math.min(1, dt * 7));
+    }
+    p.yaw.rotation.y = c.heading;
+
+    const onIt = c.perch || c.leap, spotSize = onIt && perchById(onIt.id) ? perchById(onIt.id).size : depthAt(c.y);
+    c.size += (spotSize - c.size) * Math.min(1, dt * 8);
+    let lean = onIt ? c.slope : 0;
+    c.turn += (lean - c.turn) * Math.min(1, dt * 9);
+    p.root.rotation.z = c.turn;
+    bounceSoft(c, dt);
+    p.root.position.set(c.x, -c.y, onIt ? 10000 : p.root.position.z);
+
+    const gait = c.spec.gait;
+    const stride = sp / (c.speed || 1);
+    c.walkPhase += dt * (4 + stride * 9);
+    c.wingPhase += dt * (p.fastWings ? 34 : 12);
+
+    if (gait === "hop" && stride > 0.15 && c.hop <= 0.01 && c.hopV <= 0) c.hopV = 150 + stride * 90;
+    if (gait === "bounce" && c.hop <= 0.01 && c.hopV <= 0) c.hopV = 90 + stride * 120;
+    c.hopV -= 620 * dt;
+    c.hop += c.hopV * dt;
+    if (c.hop <= 0) { c.hop = 0; c.hopV = 0; }
+
+    let bobY = c.hop + p.float;
+    let roll = 0, pitch = 0, squash = 1;
+
+    if (gait === "waddle") {
+      roll = Math.sin(c.walkPhase * 0.9) * 0.16 * (0.35 + stride);
+      bobY += Math.abs(Math.sin(c.walkPhase * 0.9)) * 2 * stride;
+    } else if (gait === "crawl" || gait === "wriggle") {
+      bobY += Math.sin(c.walkPhase * 0.7) * 1.2 * stride;
+      roll = Math.sin(c.walkPhase * 0.8) * 0.1 * stride;
+    } else if (gait === "scurry") {
+      bobY += Math.abs(Math.sin(c.walkPhase * 1.6)) * 3 * stride;
+    } else if (gait === "walk" || gait === "slow") {
+      bobY += Math.abs(Math.sin(c.walkPhase)) * 2.2 * stride;
+      pitch = Math.sin(c.walkPhase * 2) * 0.02 * stride;
+    } else if (gait === "scuttle") {
+      bobY += Math.abs(Math.sin(c.walkPhase * 1.4)) * 2 * stride;
+    } else if (gait === "float") {
+      bobY += Math.sin(c.born * 1.8) * 4;
+      roll = Math.sin(c.born * 1.2) * 0.07;
+    } else if (gait === "flutter") {
+      bobY += Math.sin(c.born * 5.5) * 5;
+    } else if (gait === "bounce") {
+      squash = 1 + Math.max(-0.18, Math.min(0.22, -c.hopV / 900));
+    }
+
+    if (c.mood > 0) bobY += Math.abs(Math.sin(c.born * 16)) * 5 * Math.min(1, c.mood);
+    if (c.startle > 0) roll += Math.sin(c.born * 40) * 0.12 * c.startle;
+    if (c.state === "squabble") {
+      roll += Math.sin(c.born * 34) * 0.22;
+      pitch += Math.sin(c.born * 27) * 0.14;
+      bobY += Math.abs(Math.sin(c.born * 21)) * 5;
+    }
+
+    p.bob.position.set(0, bobY, 0);
+    p.bob.rotation.z = roll;
+    p.bob.rotation.x = pitch;
+    if (p.bodyGroup) {
+      p.bodyGroup.scale.set(1 / Math.sqrt(squash), squash, 1 / Math.sqrt(squash));
+    }
+
+    const legAmp = (gait === "hop" || gait === "bounce")
+      ? (c.hop > 1 ? 0.5 : 0.15)
+      : 0.15 + stride * (gait === "slow" ? 0.5 : 0.85);
+    for (let i = 0; i < p.legs.length; i++) {
+      const L = p.legs[i];
+      L.pivot.rotation.x = L.base + Math.sin(c.walkPhase + L.phase) * legAmp * (L.knee ? 0.72 : 1);
+      if (L.knee) L.knee.rotation.x = Math.max(0, Math.cos(c.walkPhase + L.phase)) * legAmp * L.bend * (L.back ? 0.7 : -1.05);
+    }
+
+    const flap = gait === "flutter" ? Math.sin(c.wingPhase) * 0.9
+      : (Math.sin(c.wingPhase * 0.4) * 0.12 + stride * 0.2 + c.mood * 0.25);
+    for (let i = 0; i < p.wings.length; i++) {
+      p.wings[i].rotation.z = (i % 2 ? 1 : -1) * flap;
+    }
+    for (let i = 0; i < p.tentacles.length; i++) {
+      p.tentacles[i].rotation.x = Math.sin(c.born * 3 + i) * 0.25;
+      p.tentacles[i].rotation.z = Math.cos(c.born * 2.6 + i) * 0.2;
+    }
+
+    const sleeping = c.state === "sleep";
+    const grooming = c.state === "groom";
+    const eating = c.state === "eat" && c.target && Math.hypot(c.target.x - c.x, c.target.y - c.y) <= reachOf(c);
+    const chewing = c.state === "chew";
+    let headX = Math.sin(c.born * 1.3) * 0.05;
+    if (sleeping) headX = 0.42;
+    else if (grooming) headX = 0.62 + Math.sin(c.born * 7) * 0.12;
+    else if (eating || chewing) headX = 0.5 + Math.sin(c.born * 14) * 0.18;
+    else if (c.mood > 0) headX = -0.28;
+    p.head.rotation.x += (headX - p.head.rotation.x) * Math.min(1, dt * 6);
+    const headZ = c.state === "idle" ? Math.sin(c.born * 1.1) * 0.12
+      : (c.state === "nuzzle" ? Math.sin(c.born * 9) * 0.22 : 0);
+    p.head.rotation.z += (headZ - p.head.rotation.z) * Math.min(1, dt * 5);
+
+    const earWiggle = Math.sin(c.born * 3.2) * 0.06 + (c.startle > 0 ? Math.sin(c.born * 28) * 0.25 * c.startle : 0);
+    for (let i = 0; i < p.ears.length; i++) {
+      p.ears[i].rotation.x = earWiggle * (i % 2 ? 1 : -1) + (sleeping ? 0.25 : 0);
+    }
+
+    const wag = 0.25 + stride * 0.5 + c.mood * 0.9;
+    p.tail.rotation.y = Math.sin(c.born * (5 + stride * 6 + c.mood * 8)) * wag * 0.5;
+    p.tail.rotation.x = sleeping ? 0.3 : Math.sin(c.born * 2) * 0.08;
+    if (p.tail2) { p.tail2.rotation.y = Math.sin(c.born * (5 + stride * 6 + c.mood * 8) - 0.9) * wag * 0.6; p.tail2.rotation.x = Math.sin(c.born * 2 - 0.8) * 0.12; }
+
+    c.blink -= dt;
+    let eyeScale = 1;
+    if (sleeping || grooming) eyeScale = 0.12;
+    else if (c.blink < 0.12) eyeScale = Math.max(0.12, Math.abs(c.blink) / 0.12);
+    if (c.blink < -0.06) c.blink = rand(2, 6);
+    for (let i = 0; i < p.eyes.length; i++) p.eyes[i].scale.y = eyeScale;
+
+    const shrink = clamp(1 - (c.hop + p.float) / 90, 0.45, 1);
+    p.shadow.scale.set(p.foot[0] * shrink, p.foot[1] * shrink, 1);
+    p.shadow.rotation.z = c.heading;
+    p.shadow.material.opacity = onIt ? 0 : 0.55 * shrink;
+
+    c.pawTimer -= dt;
+    if (!REDUCED_MOTION && !onIt && stride > 0.55 && p.legs.length > 0 && c.pawTimer <= 0) {
+      c.pawTimer = 0.16;
+      const s = new THREE.Sprite(new THREE.SpriteMaterial({
+        map: TEX_PAW, transparent: true, opacity: 0.5, depthWrite: false
+      }));
+      s.scale.set(10, 10, 1);
+      s.position.set(c.x + rand(-4, 4), -c.y + 2, c.y * 0.25 - 1);
+      scene.add(s);
+      puffs.push({ sprite: s, life: 0, max: 1.1, vx: 0, vy: 0, spin: 0, size: 10, fadeOnly: true });
+    }
+
+    if (sleeping && Math.random() < dt * 1.2) {
+      spawnPuff(c.x + 8, c.y - p.height * 0.9, TEX_ZZZ, 1, { size: 14, max: 1.6, vx: 14, vy: 40 });
+    }
+    if (c.mood > MOOD_PET * 0.4 && Math.random() < dt * 5) {
+      spawnPuff(c.x, c.y - p.height * 0.9, TEX_HEART, 1, { size: 12 });
+    }
+  }
+
+  function updatePetals(dt) {
+    for (let i = 0; i < petals.length; i++) {
+      const p = petals[i];
+      p.phase += dt * p.sway;
+      p.sprite.position.y -= p.vy * dt;
+      p.sprite.position.x += (Math.sin(p.phase) * 26 + p.drift) * dt;
+      p.sprite.material.rotation += dt * p.sway * 0.8;
+      if (p.sprite.position.y < -H - 30) {
+        p.sprite.position.y = 30;
+        p.sprite.position.x = rand(-40, W + 40);
+      }
+      if (p.sprite.position.x > W + 50) p.sprite.position.x = -40;
+      if (p.sprite.position.x < -50) p.sprite.position.x = W + 40;
+    }
+  }
+
+  function updatePuffs(dt) {
+    for (let i = puffs.length - 1; i >= 0; i--) {
+      const f = puffs[i];
+      f.life += dt;
+      const k = f.life / f.max;
+      if (k >= 1) {
+        scene.remove(f.sprite);
+        f.sprite.material.dispose();
+        puffs.splice(i, 1);
+        continue;
+      }
+      if (!f.fadeOnly) {
+        f.sprite.position.x += f.vx * dt;
+        f.sprite.position.y += f.vy * dt;
+        f.sprite.material.rotation += f.spin * dt;
+        const s = f.size * (1 + k * 0.4);
+        f.sprite.scale.set(s, s, 1);
+      }
+      f.sprite.material.opacity = (1 - k) * (f.fadeOnly ? 0.5 : 1);
+    }
+  }
+
+  rafId = requestAnimationFrame(step);
+
+  document.addEventListener("visibilitychange", () => {
+    if (document.hidden) {
+      if (rafId) { cancelAnimationFrame(rafId); rafId = null; }
+    } else if (!rafId) {
+      last = performance.now();
+      rafId = requestAnimationFrame(step);
+    }
+  });
+
+  let dockEl, gridEl, countEl, pauseBtn;
+
+  const FACES = SPECIES.concat(TREATS, TOYS).map((s) => s.id);
+  function portrait(el, id) {
+    const i = FACES.indexOf(id);
+    el.style.backgroundPosition = (i % 10) / 9 * 100 + "% " + Math.floor(i / 10) / 5 * 100 + "%";
+    return el;
+  }
+
+  function buildDock(opts) {
+    const o = opts || {};
+    const dock = document.createElement("div");
+    dock.id = "critter-dock";
+    dock.className = "critter-dock";
+
+    const row = document.createElement("div");
+    row.className = "critter-row";
+
+    const toggle = document.createElement("button");
+    toggle.type = "button";
+    toggle.className = "critter-fab";
+    toggle.setAttribute("aria-expanded", "false");
+    toggle.innerHTML = '<svg class="paw" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><ellipse cx="5.4" cy="10.6" rx="2.1" ry="2.8"/><ellipse cx="9.6" cy="6.4" rx="2.1" ry="2.9"/><ellipse cx="14.4" cy="6.4" rx="2.1" ry="2.9"/><ellipse cx="18.6" cy="10.6" rx="2.1" ry="2.8"/><path d="M12 11.4c2.900 0 5.600 3.200 5.600 5.700 0 1.900-1.400 2.900-3 2.900-1 0-1.700-.5-2.600-.5s-1.600.5-2.600.5c-1.600 0-3-1-3-2.900 0-2.500 2.700-5.700 5.600-5.700z"/></svg><span class="critter-fab-label"></span>';
+
+    const bowl = document.createElement("button");
+    bowl.type = "button";
+    bowl.className = "critter-bowl js-bowl";
+    bowl.innerHTML = '<i class="pic" aria-hidden="true"></i>';
+
+    const toybox = document.createElement("button");
+    toybox.type = "button";
+    toybox.className = "critter-bowl critter-toybox js-toybox";
+    toybox.innerHTML = '<i class="pic" aria-hidden="true"></i>';
+
+    const panel = document.createElement("div");
+    panel.className = "critter-panel";
+    panel.hidden = true;
+
+    if (o.disabled) {
+      panel.innerHTML = '<p class="critter-error"></p>';
+      panel.querySelector(".critter-error").textContent = o.disabled;
+      toggle.classList.add("is-disabled");
+      bowl.hidden = true;
+      toybox.hidden = true;
+    } else {
+      panel.innerHTML =
+        '<div class="critter-head">' +
+          '<strong class="critter-title"></strong>' +
+          '<button type="button" class="critter-x" aria-label="close">✕</button>' +
+        "</div>" +
+        '<p class="critter-hint"></p>' +
+        '<div class="critter-grid" role="group"></div>' +
+        '<div class="critter-bar">' +
+          '<button type="button" class="critter-btn js-random"></button>' +
+          '<button type="button" class="critter-btn js-pause"></button>' +
+          '<button type="button" class="critter-btn danger js-clear"></button>' +
+          '<span class="critter-count"></span>' +
+        "</div>";
+    }
+
+    row.appendChild(toggle);
+    row.appendChild(bowl);
+    row.appendChild(toybox);
+    dock.appendChild(panel);
+    dock.appendChild(row);
+    document.body.appendChild(dock);
+
+    dockEl = dock;
+    const open = () => {
+      panel.hidden = false;
+      dock.classList.add("open");
+      toggle.setAttribute("aria-expanded", "true");
+    };
+    const close = () => {
+      panel.hidden = true;
+      dock.classList.remove("open");
+      toggle.setAttribute("aria-expanded", "false");
+    };
+    toggle.addEventListener("click", () => (panel.hidden ? open() : close()));
+
+    if (o.disabled) { applyDockText(); return; }
+
+    gridEl = panel.querySelector(".critter-grid");
+    countEl = panel.querySelector(".critter-count");
+    pauseBtn = panel.querySelector(".js-pause");
+
+    SPECIES.forEach((s) => {
+      const b = document.createElement("button");
+      b.type = "button";
+      b.className = "critter-pick";
+      b.dataset.id = s.id;
+      b.innerHTML = '<i class="pic" aria-hidden="true"></i><span class="n"></span>';
+      portrait(b.firstChild, s.id);
+      b.addEventListener("click", () => {
+        if (spawn(s.id)) {
+          b.classList.add("pop");
+          setTimeout(() => b.classList.remove("pop"), 260);
+        }
+      });
+      gridEl.appendChild(b);
+    });
+
+    panel.querySelector(".critter-x").addEventListener("click", close);
+    panel.querySelector(".js-clear").addEventListener("click", clearAll);
+    panel.querySelector(".js-random").addEventListener("click", () => spawnAssorted(randInt(2, 4)));
+    pauseBtn.addEventListener("click", () => {
+      running = !running;
+      applyDockText();
+    });
+
+    portrait(bowl.firstChild, "donut");
+    portrait(toybox.firstChild, "yarn");
+    setupSpawnDrag(bowl, "food");
+    setupSpawnDrag(toybox, "toy");
+    applyDockText();
+    updateCount();
+  }
+
+  function setupSpawnDrag(btn, kind) {
+    const table = kind === "food" ? TREATS : TOYS;
+    const bowl = btn;
+    let ghost = null, dragging = false, startX = 0, startY = 0, pending = null;
+
+    function makeGhost(x, y, id) {
+      ghost = document.createElement("div");
+      ghost.className = "critter-treat-ghost";
+      portrait(ghost.appendChild(document.createElement("i")), id).className = "pic";
+      document.body.appendChild(ghost);
+      moveGhost(x, y);
+    }
+    function moveGhost(x, y) {
+      if (ghost) { ghost.style.left = x + "px"; ghost.style.top = y + "px"; }
+    }
+    function killGhost() {
+      if (ghost && ghost.parentNode) ghost.parentNode.removeChild(ghost);
+      ghost = null;
+    }
+
+    bowl.addEventListener("pointerdown", (e) => {
+      e.preventDefault();
+      dragging = true;
+      startX = e.clientX; startY = e.clientY;
+      pending = pickOne(table);
+      makeGhost(e.clientX, e.clientY, pending.id);
+      bowl.classList.add("is-dragging");
+    });
+
+    window.addEventListener("pointermove", (e) => {
+      if (!dragging) return;
+      moveGhost(e.clientX, e.clientY);
+    }, { passive: true });
+
+    window.addEventListener("pointerup", (e) => {
+      if (!dragging) return;
+      dragging = false;
+      bowl.classList.remove("is-dragging");
+      killGhost();
+      const moved = Math.hypot(e.clientX - startX, e.clientY - startY);
+      const id = pending ? pending.id : null;
+      pending = null;
+      let made;
+      if (moved < 8) {
+        const spot = freePoint() || { x: W / 2, y: H * 0.75 };
+        made = addProp(kind, spot.x, spot.y, id);
+      } else {
+        const low = floorTop() + 10, y = e.clientY < low ? midFloor() : e.clientY;
+        made = addProp(kind, e.clientX, y, id);
+        if (made) { made.drop = Math.max(26, (made.y - e.clientY) / propPx(made.y)); made.fall = 0; }
+      }
+      if (made && kind === "toy" && moved < 8) {
+        made.vx = rand(-190, 190); made.vy = rand(-190, 190);
+      }
+    });
+
+    window.addEventListener("pointercancel", () => {
+      if (!dragging) return;
+      dragging = false;
+      bowl.classList.remove("is-dragging");
+      pending = null;
+      killGhost();
+    });
+  }
+
+  function applyDockText() {
+    if (!dockEl) return;
+    const t = T();
+    const set = (sel, txt) => { const el = dockEl.querySelector(sel); if (el) el.textContent = txt; };
+    set(".critter-fab-label", t.open);
+    set(".critter-title", t.title);
+    set(".critter-hint", t.hint);
+    set(".js-clear", t.clear);
+    set(".js-random", t.random);
+    set(".js-pause", running ? t.pause : t.resume);
+    const bowl = dockEl.querySelector(".js-bowl");
+    if (bowl) { bowl.title = t.bowlTip; bowl.setAttribute("aria-label", t.bowlTip); }
+    const toybox = dockEl.querySelector(".js-toybox");
+    if (toybox) { toybox.title = t.toyTip; toybox.setAttribute("aria-label", t.toyTip); }
+    if (gridEl) {
+      gridEl.querySelectorAll(".critter-pick").forEach((b) => {
+        const s = SPECIES_BY_ID.get(b.dataset.id);
+        if (s) {
+          b.querySelector(".n").textContent = pickName(s);
+          b.title = pickName(s);
+        }
+      });
+    }
+    updateCount();
+  }
+
+  function updateCount() {
+    thinOut(critters.length);
+    if (!countEl) return;
+    countEl.textContent = critters.length + "/" + MAX_CRITTERS + " " + T().count;
+  }
+
+  buildDock({});
+
+  window.addEventListener("kuju:lang", (e) => {
+    if (e.detail && e.detail.lang) lang = e.detail.lang;
+    applyDockText();
+  });
+
+  if (!REDUCED_MOTION) {
+    setTimeout(() => {
+      spawnAssorted(stage() && W > 900 ? randInt(5, 6) : randInt(3, 4));
+      readPerches();
+      const boards = shuffled(perches.filter((p) => p.kind === "top")), tree = perches.filter((p) => p.kind === "tree");
+      const able = critters.filter((c) => c.spec.gait !== "float");
+      if (boards[0] && able[0]) settle(able[0], boards[0], boards[0].len * rand(0.35, 0.65));
+      if (tree.length && able[1]) { const t = pickOne(tree); settle(able[1], t, rand(t.start, t.reach)); }
+    }, 700);
+  }
+
+  window.KUJU_CRITTERS = {
+    spawn: spawn,
+    clear: clearAll,
+    assorted: spawnAssorted,
+    feed: (x, y, id) => addProp("food", x != null ? x : W / 2, y != null ? y : H * 0.75, id),
+    toy: (x, y, id) => addProp("toy", x != null ? x : W / 2, y != null ? y : H * 0.7, id),
+    species: SPECIES.map((s) => s.id),
+    treats: TREATS.map((t) => t.id),
+    toys: TOYS.map((t) => t.id),
+    _debugList: () => critters,
+    _debugPerches: () => perches,
+    climb: (i) => wantClimb(critters[i || 0]),
+    _debugSpecies: () => critters.map((c) => c.spec.id),
+    _debugVariants: () => critters.map((c) => c.spec.id + "/" + (c.variant ? c.variant.id : "-")),
+    _debugProps: () => props.slice(),
+    _debugStates: () => critters.map((c) => c.state),
+    _debugPairs: () => critters.map((c) => ({ state: c.state, hasFoe: !!c.foe }))
+  };
+})();
