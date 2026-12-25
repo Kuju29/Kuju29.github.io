@@ -881,7 +881,7 @@
   const SKIN_FS = `
     varying float vF;
     #ifdef TEXED
-    uniform vec3 uOld; uniform vec3 uNew;
+    uniform vec3 uOld; uniform vec3 uNew; uniform float uHide;
     #endif
     uniform vec3 uSky; uniform vec3 uLow; uniform vec3 uKey; uniform vec3 uDir; uniform vec3 uRim; uniform float uGloss; uniform float uAlpha; uniform float uLen; uniform vec3 uTint; uniform sampler2D uMap; uniform vec3 uDip;
     varying vec3 vN; varying vec3 vO; varying vec3 vP; varying vec3 vV; varying vec3 vC; varying float vH; varying float vA; varying vec2 vUv;
@@ -928,6 +928,13 @@
         base*=mix(mix(.86,.60,fine),mix(1.06,1.16,fine),vH)*(.88+.24*grain)*(.80+.40*clump); base=mix(base,base*base*1.15,(1.-vH)*.30);
         #ifdef TEXED
           base=mix(own,base,sh_); clump=mix(.5,clump,sh_);
+          if(uHide>.5&&sh_<.98){
+            float bare=1.-sh_, close=clamp(1.25-length(fwidth(vP))*.55,.0,1.)*bare; vec3 hn=n; float soft=vn(vP*.32+3.);
+            if(uHide<1.5){ float pore=vn(vP*2.1), dew=vn(vP*.75); base*=mix(1.,.86+.28*soft,bare)*mix(1.,.90+.20*pore,close); hn=bump(n,pore*.30+dew*.55,1.); }
+            else if(uHide<2.5){ vec2 w=cell(vP*.58); float e=w.y-w.x, plate=smoothstep(.0,.34,e); base*=mix(1.,.86+.28*soft,bare)*mix(1.,.74+.32*plate,close); hn=bump(n,plate*.80,1.); gloss*=mix(1.,.55+.7*plate,close); }
+            else { float knob=vn(vP*.95)*.65+vn(vP*1.9+5.)*.35, pit=vn(vP*2.6); base*=mix(1.,.80+.40*soft,bare)*mix(1.,.84+.20*smoothstep(.25,.80,knob)+.08*pit,close); hn=bump(n,knob*1.1+pit*.18,1.); }
+            n=normalize(mix(n,hn,close));
+          }
         #endif
         n=normalize(n+(vec3(h31(id+1.),h31(id+5.),h31(id+9.))-.5)*.55*vH*fine+vec3(clump-.5)*.35);
         wrap=.42; fuzz=.55; gloss*=vH;
@@ -990,7 +997,7 @@
   const toLin = (hex) => [16, 8, 0].map((s) => Math.pow(((hex >> s) & 255) / 255, 2.2));
   const skinCache = new Map();
   function skinMat(kind, o) {
-    const k = [kind, o.color || 0, o.gloss || 0, o.opacity == null ? 1 : o.opacity, o.len || 0, o.toned ? 1 : 0, o.tint || 0, o.map ? o.map.uuid : "", o.dye ? o.dye.join("/") : ""].join("|");
+    const k = [kind, o.color || 0, o.gloss || 0, o.opacity == null ? 1 : o.opacity, o.len || 0, o.hide || 0, o.toned ? 1 : 0, o.tint || 0, o.map ? o.map.uuid : "", o.dye ? o.dye.join("/") : ""].join("|");
     let m = skinCache.get(k);
     if (!m) { m = newSkin(kind, o); skinCache.set(k, m); }
     return m;
@@ -1002,7 +1009,7 @@
         defines: Object.assign({ KIND: KIND[kind] }, o.toned ? { TONED: 1 } : {}, o.pet ? { TEXED: 1 } : {}, o.dye ? { DYED: 1 } : {}), skinning: !!o.pet, extensions: { derivatives: true },
         uniforms: Object.assign({
           uCol: { value: new THREE.Vector3(...toLin(o.color == null ? 0xffffff : o.color)) }, uGloss: { value: o.gloss || 0 }, uAlpha: { value: see ? o.opacity : 1 },
-          uLen: { value: o.len || 0 }, uTint: { value: new THREE.Vector3(...toLin(o.tint || 0x3a2010)) }, uMap: { value: o.map || null }, uDip: { value: new THREE.Vector3(0, 0, 1) }
+          uLen: { value: o.len || 0 }, uTint: { value: new THREE.Vector3(...toLin(o.tint || 0x3a2010)) }, uMap: { value: o.map || null }, uDip: { value: new THREE.Vector3(0, 0, 1) }, uHide: { value: o.hide || 0 }
         }, o.dye ? { uOld: { value: new THREE.Vector3(...toLin(o.dye[0])) }, uNew: { value: new THREE.Vector3(...toLin(o.dye[1])) } } : {}, LIT)
       });
   }
@@ -1227,7 +1234,7 @@
     cat: ["fur", 1.5], shiba: ["fur", 1.9], corgi: ["fur", 1.9], rabbit: ["fur", 1.9], hamster: ["fur", 1.7], pig: ["hide", 0.45], redpanda: ["fur", 2.3], panda: ["fur", 2.1], fox: ["fur", 2.1], bear: ["fur", 2.2],
     deer: ["hide", 0.9], capybara: ["fur", 1.8], hedgehog: ["fur", 1.4], squirrel: ["fur", 1.8], raccoon: ["fur", 2.1], koala: ["fur", 2.2], sloth: ["fur", 2.6], tiger: ["fur", 1.5], penguin: ["sleek", 0.6], seal: ["sleek", 0.4],
     otter: ["fur", 1.3], whale: ["wet"], crab: ["crust"], octopus: ["wet"], axolotl: ["wet"], turtle: ["scaly"], frog: ["wet"], duck: ["bird"], chicken: ["bird"], cow: ["hide", 0.8], horse: ["hide", 0.6], sheep: ["fur", 1.2],
-    owl: ["bird"], parrot: ["bird"], unicorn: ["hide", 0.7], dino: ["scaly"], dragon: ["scaly"], phoenix: ["bird"], slime: ["wet"], bee: ["fur", 1.5], butterfly: ["fur", 1.0]
+    owl: ["bird"], parrot: ["bird"], unicorn: ["hide", 0.7], dino: ["scaly"], dragon: ["scaly"], phoenix: ["bird"], slime: ["jelly"], bee: ["fur", 1.5], butterfly: ["fur", 1.0]
   };
 
   const part = (g, look) => { const h = new THREE.Group(); h.userData.look = look; g.add(h); return h; };
@@ -1336,7 +1343,7 @@
     const asIs = J.natural ? variant && variant.id === J.natural : !(variant && variant.color);
     const dye = variant && !asIs ? [J.coat, variant.color && variant.color.main != null ? variant.color.main : spec.color.main] : null;
     fetchPet(spec.id).then((a) => {
-      const m = new THREE.SkinnedMesh(a.geometry, skinMat("fur", { gloss: J.gloss || 0.12, len: look[1] || 1.6, toned: true, pet: 1, map: a.map, dye: dye }));
+      const m = new THREE.SkinnedMesh(a.geometry, skinMat("fur", { gloss: J.gloss || 0.12, len: look[1] || 1.6, hide: { wet: 1, hide: 1, scaly: 2, crust: 3 }[look[0]] || 0, toned: true, pet: 1, map: a.map, dye: dye }));
       m.frustumCulled = false;
       m.bind(new THREE.Skeleton(bones, rest), new THREE.Matrix4());
       return furReady(m, dye ? 1 : 0).then(() => {

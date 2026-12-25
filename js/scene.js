@@ -261,6 +261,22 @@
           glow=grow*(line*fl*mix(1.,.8,uDay)+k.r*tone*wave*9.);
           live=grow*(line*fl*mix(.42,.24,uDay)+k.r*tone*wave*5.);
           base=mix(base,base*.4,k.r);
+        } else if(kind<.5){
+          if(vC.r>vC.g*1.2 && vC.r<.2){
+            vec2 bu=vUv*vec2(2.,2.); vec3 bc=texture2D(uBark,bu).rgb, bn=texture2D(uBarkN,bu).rgb; float big=fbm(vUv*vec2(2.,1.4)+9.);
+            vec2 q=vUv*vec2(14.,9.5)+(vec2(vn(vUv*13.),vn(vUv*13.+7.))-.5)*.7, ci=floor(q), cf=fract(q); float m1=9., m2=9., id=0.;
+            for(int x=-1;x<=1;x++) for(int y=-1;y<=1;y++){ vec2 g=vec2(float(x),float(y)), c=ci+g; c.x=mod(c.x,14.); vec2 o=g+vec2(h21(c+3.),h21(c+17.))*.8+.1-cf; float k=dot(o,o); if(k<m1){ m2=m1; m1=k; id=h21(c+41.); } else if(k<m2) m2=k; }
+            float plate=smoothstep(.02,.30,sqrt(m2)-sqrt(m1)), rough_=.55+bn.b*.75;
+            base=mix(vec3(.016,.010,.009),mix(vec3(.165,.080,.052),vec3(.155,.125,.110),id*.7+big*.4)*(.65+.6*id),plate)*rough_*(.75+bc.r); base=mix(base,vec3(.070,.100,.035)*(.5+plate),smoothstep(.5,.95,n.y*.7+big*.8-.2)*.6);
+            n=relief(n,vP,bu,(bn.rg*2.-1.)*1.2); n=normalize(n+(vec3(id,fract(id*7.),fract(id*13.))-.5)*.35*plate); ao*=mix(.45,1.1,plate); gloss=.10;
+          } else base*=.74+.30*vn(vP.xy*vec2(62.,7.)+vP.z*31.)+.24*vn(vP.xz*14.+vP.y*5.);
+        } else if(kind>11.5 && kind<12.5){
+          float strand=.5+.5*cos(vUv.x*6.28318), near=1.-smoothstep(.3,1.1,fwidth(vP.x*90.+vP.y*90.));
+          float lie=length(vUv)>0.?vUv.x*17.+vUv.y*7.:atan(n.x,n.z)*9.; float along=length(vUv)>0.?vUv.y*3.:vP.y*3.;
+          float fib=mix(.5,vn(vec2(lie,along))*.6+vn(vec2(lie*2.7,along*2.3))*.4,near);
+          base*=(.42+1.10*fib)*(length(vUv)>0.?mix(1.05,.45,smoothstep(.35,1.,strand)):1.); base=mix(base,vec3(.30,.27,.19),smoothstep(.55,.85,fbm(vP.xy*2.3+vP.z))*.4); n=normalize(n+vec3(fib-.5,(fib-.5)*.4,.0)*.7*near); gloss=.22;
+        } else if(kind>12.5 && kind<13.5){
+          base*=.84+.13*vn(vP.xy*vec2(70.,24.)+vP.z*50.)+.10*vn(vP.xy*9.); if(dot(n,V)<0.) n=-n; base*=1.+pow(max(dot(-V,uSun),0.),2.)*.5*uDay;
         } else if(kind<2.5 && kind>1.5){
           float cell=h21(floor(vP.xz*.52));
           float fib=vn(tp*vec2(7.,70.))*.5+vn(tp*vec2(60.,9.))*.5; float hot=exp(-pow((vP.y-1.55)*.75,2.)); float room=vn(vP.xz*.9+4.);
@@ -271,16 +287,16 @@
           float hung=step(1.75,vP.y), ribs=.62+.38*smoothstep(-.55,.75,sin(vP.y*122.)), round_=.42+.72*pow(abs(dot(n,V)),1.3);
           glow=mix(vec3(1.,.47,.15)*mix(6.4,2.2,uDay),vec3(1.,.60,.27)*mix(2.7,.50,uDay)*ribs*round_,hung)*f*mix(.012,1.,on); base=mix(base,vec3(.62,.52,.40)*ribs,hung*uDay);
         } else if(kind<4.5 && kind>3.5){
-          float wall=1.-smoothstep(.12,.34,abs(n.y)); vec3 tt=texture2D(uTile,vUv).rgb; base*=pow(tt.b*2.,1.55)*mix(1.42,1.15,uDay)*(.70+.60*h21(floor(vUv*13.+vec2(0.,.0)))); n=relief(n,vP,vUv,(tt.rg*2.-1.)*vec2(.55,.8)); gloss*=.8+.5*tt.b; base=mix(base,vec3(.09,.13,.09),smoothstep(.62,.85,fbm(vP.xz*.9))*.5*(1.-wall)); { float row=vP.y*11.5, r=fract(row), j=fract((vP.x+vP.z*.4)*2.2+.5*mod(floor(row),2.)); float fade=1.-smoothstep(.25,.8,fwidth(row)); base*=mix(1.,(.46+.80*smoothstep(.0,.30,r)*(1.-.55*smoothstep(.72,1.,r)))*(1.-.45*smoothstep(.965,.99,j)),wall*fade); }
+          float wall=1.-smoothstep(.12,.34,abs(n.y)); vec3 tt=texture2D(uTile,vUv).rgb; if(dot(vUv,vUv)<1e-7){ ao=mix(.55,1.,ao); vec3 st=texture2D(uStone,tp*1.1).rgb; tt=vec3(st.rg,.30+st.b*.42); base*=.80+.45*fbm(tp*4.); n=relief(n,vP,tp,(st.rg*2.-1.)*.55); } base*=pow(tt.b*2.,1.55)*mix(1.42,1.15,uDay)*(.70+.60*h21(floor(vUv*13.+vec2(0.,.0)))); n=relief(n,vP,vUv,(tt.rg*2.-1.)*vec2(.55,.8)); gloss*=.8+.5*tt.b; base=mix(base,vec3(.09,.13,.09),smoothstep(.62,.85,fbm(vP.xz*.9))*.5*(1.-wall)); { float row=vP.y*11.5, r=fract(row), j=fract((vP.x+vP.z*.4)*2.2+.5*mod(floor(row),2.)); float fade=1.-smoothstep(.25,.8,fwidth(row)); base*=mix(1.,(.46+.80*smoothstep(.0,.30,r)*(1.-.55*smoothstep(.72,1.,r)))*(1.-.45*smoothstep(.965,.99,j)),wall*fade); }
         } else if(kind<5.5 && kind>4.5){
           if(vC.g>.36){
             vec3 pl=texture2D(uStone,tp*.42).rgb; float st=fbm(tp*1.3+3.), drip=vn(vec2(tp.x*5.,tp.y*.55));
-            base=vec3(.60,.53,.47)*(.62+.50*st)*(.55+pl.b*.9); base*=mix(.62,1.,smoothstep(.2,1.3,vP.y+drip*.7-.2)); n=relief(n,vP,tp,(pl.rg*2.-1.)*.5);
+            ao=mix(.60,1.,ao); float chip=smoothstep(.66,.74,fbm(tp*2.1+11.)+.10*vn(tp*24.)), hair=smoothstep(.018,.0,abs(fbm(tp*.9+31.)-.5))*smoothstep(.45,.7,vn(tp*.6+3.)), straw=smoothstep(.80,.93,vn(tp*mat2(.8,.6,-.6,.8)*vec2(9.,70.))); base=vec3(.60,.53,.47)*(.56+.60*st)*(.38+pl.b*1.30); base=mix(base,vec3(.36,.27,.20)*(.6+pl.b*.8),chip*.75); base*=1.-hair*.55; base+=vec3(.10,.08,.04)*straw*(1.-chip); base*=mix(.62,1.,smoothstep(.2,1.3,vP.y+drip*.7-.2)); n=relief(n,vP,tp,(pl.rg*2.-1.)*.95);
           } else {
-            vec3 wd=texture2D(uWood,vUv).rgb; float g=pow(wd.g,3.2)*1.45; float ga=1.-smoothstep(.25,.9,fwidth(vUv.y*70.)), gb=1.-smoothstep(.25,.9,fwidth(vUv.y*190.)); float grain=mix(.5,vn(vec2(vUv.x*3.,vUv.y*70.)),ga), fine=mix(.5,vn(vec2(vUv.x*9.,vUv.y*190.)),gb);
-            float wear=fbm(vUv*vec2(1.2,3.)+7.); bool red=vC.r>.55;
-            base*=red?mix(vec3(1.05),vec3(.50,.62,.70),smoothstep(.58,.82,wear))*(.70+.42*g):vec3(1.12,1.04,.98)*(.30+.95*g)*(.70+.6*wear);
-            base*=.74+.34*grain+.16*fine; n=relief(n,vP,vUv,vec2(0.,(grain-.5)*.55+(fine-.5)*.30)); gloss*=.55+.8*g;
+            vec2 wu=vUv; if(dot(vUv,vUv)<1e-7) wu=vec2(vP.y*.55,atan(dot(n.xz,vec2(.87,.49)),dot(n.xz,vec2(-.49,.87)))/6.28318); vec3 wd=texture2D(uWood,wu).rgb; float g=pow(wd.g,3.2)*1.45; float ga=1.-smoothstep(.25,.9,fwidth(wu.y*70.)), gb=1.-smoothstep(.25,.9,fwidth(wu.y*190.)); float grain=mix(.5,vn(vec2(wu.x*3.,wu.y*70.)),ga), fine=mix(.5,vn(vec2(wu.x*9.,wu.y*190.)),gb);
+            float wear=fbm(wu*vec2(1.2,3.)+7.); bool red=vC.r>.36&&vC.g<.12;
+            float peel=red?smoothstep(.60,.70,wear+.22*(grain-.5)+.16*smoothstep(.55,.0,vP.y)):0.; base=red?mix(base*mix(vec3(.72,.66,.66),vec3(1.12,1.10,1.02),smoothstep(.25,.62,wear))*(.66+.46*g),vec3(.19,.115,.080)*(.35+.95*g),peel*.88):base*vec3(1.12,1.04,.98)*(.30+.95*g)*(.70+.6*wear);
+            base*=.74+.34*grain+.16*fine; n=relief(n,vP,wu,vec2(0.,(grain-.5)*.55+(fine-.5)*.30)); gloss*=(.55+.8*g)*(1.-peel*.7);
           }
         } else if(kind>8.5 && kind<9.5){
           float y=vUv.y/.43, f=fract(y), id=floor(y), tone=h21(floor(vP.xz*1.7)+2.); float a=vUv.x*6.28318;
@@ -931,12 +947,15 @@
   }
 
   function lit(opts, env) {
-    const m = new T.MeshStandardMaterial(Object.assign({ vertexColors: true, roughness: 0.62, metalness: 0 }, opts));
+    const own = Object.assign({ vertexColors: true, roughness: 0.62, metalness: 0 }, opts);
+    delete own.weave;
+    const m = new T.MeshStandardMaterial(own);
     m.userData.env = env || 1;
     m.onBeforeCompile = (s) => {
-      s.vertexShader = s.vertexShader.replace("#include <common>", "#include <common>\nattribute vec4 aX; varying vec2 vX;").replace("#include <begin_vertex>", "#include <begin_vertex>\nvX=aX.xy;");
-      s.fragmentShader = s.fragmentShader.replace("#include <common>", "#include <common>\nvarying vec2 vX;")
+      s.vertexShader = s.vertexShader.replace("#include <common>", "#include <common>\nattribute vec4 aX; varying vec2 vX; varying vec3 vL;").replace("#include <begin_vertex>", "#include <begin_vertex>\nvX=aX.xy; vL=position;");
+      s.fragmentShader = s.fragmentShader.replace("#include <common>", "#include <common>\nvarying vec2 vX; varying vec3 vL;")
         .replace("#include <roughnessmap_fragment>", "#include <roughnessmap_fragment>\nroughnessFactor=clamp(1.05-vX.y*.95,.08,1.);")
+        .replace("#include <color_fragment>", "#include <color_fragment>\n" + (opts.weave || ""))
         .replace("#include <aomap_fragment>", "float ao=mix(.18,1.,vX.x); reflectedLight.indirectDiffuse*=ao; reflectedLight.directDiffuse*=mix(.55,1.,vX.x); reflectedLight.indirectSpecular*=ao;");
     };
     itemMats.push(m);
@@ -953,6 +972,12 @@
       return n;
     });
   }
+
+  const WASHI = `{
+      vec2 q=vUv*vec2(40.,100.); float f=0., amp=.5; vec2 r=q;
+      for(int i=0;i<3;i++){ vec2 c=floor(r), e=fract(r); e=e*e*(3.-2.*e); vec4 h=fract(sin(vec4(dot(c,vec2(12.9,78.2)),dot(c+vec2(1.,0.),vec2(12.9,78.2)),dot(c+vec2(0.,1.),vec2(12.9,78.2)),dot(c+1.,vec2(12.9,78.2))))*43758.5); f+=amp*mix(mix(h.x,h.y,e.x),mix(h.z,h.w,e.x),e.y); r=mat2(.8,.6,-.6,.8)*r*vec2(.45,2.6)+7.; amp*=.6; }
+      float laid=.5+.5*sin(vUv.y*620.); diffuseColor.rgb*=.80+.26*f+.05*laid;
+    }`;
 
   function iconFace(icon, ink, paper) {
     return paint(320, 800, (c, w, h) => {
@@ -983,7 +1008,11 @@
   let G, TX, plain, ropeMat;
   function buildItems(geo, tex) {
     G = geo; TX = tex;
-    plain = lit({});
+    plain = lit({ weave: `
+      if(vL.y<-.955&&vL.y>-1.30){
+        float a=atan(vL.x,vL.z), k=vL.y*6.; float th=.5+.5*sin(a*46.+sin(k+a*3.)*1.2), lock=.5+.5*sin(a*13.+k*.7);
+        diffuseColor.rgb*=vL.y<-.985?(.50+.62*th)*(.78+.30*lock)*mix(.80,1.06,smoothstep(-1.27,-1.05,vL.y)):.80+.30*sin(vL.y*900.);
+      }` });
     ropeMat = new T.MeshBasicMaterial({ color: 0x74322f, toneMapped: false });
     const wood = lit({ map: tex.wood });
     const rope = new T.CylinderBufferGeometry(1, 1, 1, 6, 1, true).translate(0, 0.5, 0);
@@ -996,22 +1025,15 @@
       items.push(o);
       return o;
     };
-    const iron = lit({ vertexColors: false, color: 0x2c2629, metalness: 0.75 }, 1.1), steel = lit({ vertexColors: false, color: 0x241f22, metalness: 0.7 }, 1.0);
+    const iron = lit({ vertexColors: false, color: 0x575053, metalness: 0.78 }, 1.15);
     const wear = (g, gloss) => {
       g.setAttribute("aX", new T.BufferAttribute(new Uint8Array(g.attributes.position.count * 4).fill(255).map((v, i) => (i % 4 === 1 ? gloss : v)), 4, true));
       return g;
     };
     const forged = (g, k) => { const p = g.attributes.position; for (let i = 0; i < p.count; i++) { const x = p.getX(i), y = p.getY(i), z = p.getZ(i), d = Math.sin(x * 190 + y * 70) * Math.cos(y * 150 - z * 90) * k; p.setXYZ(i, x + d, y + d * 0.6, z + d); } g.computeVertexNormals(); return g; };
-    const hookLine = new T.CatmullRomCurve3([[0, 0.030, -0.125], [0, 0.026, -0.085], [0, -0.002, -0.045], [0, -0.0195, 0.0], [0, -0.002, 0.040], [0, 0.026, 0.056], [0, 0.054, 0.056]].map((p) => V3(p[0], p[1], p[2])));
-    const hookArm = wear(forged(new T.TubeBufferGeometry(hookLine, 34, 0.0195, 10), 0.0009), 72);
-    const hookTip = wear(new T.SphereBufferGeometry(0.0265, 14, 10).translate(0, 0.056, 0.057), 84);
-    const plateLine = new T.Shape();
-    plateLine.moveTo(-0.043, -0.018); plateLine.lineTo(-0.047, 0.150); plateLine.quadraticCurveTo(-0.045, 0.186, 0, 0.206); plateLine.quadraticCurveTo(0.045, 0.186, 0.047, 0.150); plateLine.lineTo(0.043, -0.018); plateLine.quadraticCurveTo(0, -0.046, -0.043, -0.018);
-    const plateGeo = wear(forged(new T.ExtrudeBufferGeometry(plateLine, { depth: 0.012, bevelEnabled: true, bevelThickness: 0.005, bevelSize: 0.005, bevelSegments: 2, curveSegments: 8 }), 0.0007), 88);
-    const stud = wear((() => {
-      const g = new T.SphereBufferGeometry(0.0165, 12, 8, 0, 6.2832, 0, 1.45).rotateX(Math.PI / 2);
-      return g;
-    })(), 150);
+    const lift = 0.40, nailLen = 0.150;
+    const shank = wear(forged(new T.CylinderBufferGeometry(0.0132, 0.0112, nailLen, 14, 6).rotateX(Math.PI / 2), 0.0005), 96);
+    const cap = wear(forged(new T.LatheBufferGeometry([[0, 0.0085], [0.012, 0.0080], [0.024, 0.0058], [0.0315, 0.0022], [0.0330, -0.0018], [0.0305, -0.0052], [0.013, -0.0068]].map((p) => new T.Vector2(p[0], p[1])).reverse(), 22).rotateX(Math.PI / 2), 0.0009), 120);
     const dent = new T.MeshBasicMaterial({ transparent: true, depthWrite: false, toneMapped: false, map: paint(64, 64, (c) => {
       const g = c.createRadialGradient(32, 32, 5, 32, 32, 31);
       g.addColorStop(0, "rgba(22,8,12,.95)"); g.addColorStop(0.45, "rgba(28,11,15,.62)"); g.addColorStop(1, "rgba(30,12,16,0)");
@@ -1019,11 +1041,18 @@
     }) });
     const pin = (o) => {
       const n = new T.Group(), put = (g, m, x, y, z) => { const q = new T.Mesh(g, m); q.position.set(x, y, z); n.add(q); return q; };
-      put(new T.PlaneBufferGeometry(0.23, 0.40), dent, 0.008, 0.070, -0.150).renderOrder = -2;
-      put(plateGeo, steel, 0, 0, -0.138);
-      put(stud, iron, 0, 0.158, -0.121); put(stud, iron, 0, 0.098, -0.121);
-      put(hookArm, iron, 0, 0, 0); put(hookTip, iron, 0, 0, 0);
-      n.rotation.set(0.06, 0.16, 0);
+      const spike = new T.Group();
+      spike.rotation.set(-lift, 0.42, 0, "YXZ");
+      spike.position.set(0, -0.0132, 0);
+      const body = new T.Mesh(shank, iron), top = new T.Mesh(cap, iron);
+      body.position.z = 0.056 - nailLen / 2;
+      top.position.z = 0.060;
+      spike.add(body, top);
+      n.add(spike);
+      const end = V3(0, 0, 0.056 - nailLen).applyEuler(spike.rotation).add(spike.position);
+      put(new T.PlaneBufferGeometry(0.105, 0.085), dent, end.x, end.y, end.z).renderOrder = -2;
+      const lip = put(new T.PlaneBufferGeometry(0.044, 0.036), dent, end.x + 0.004, end.y + 0.003, end.z + 0.012);
+      lip.renderOrder = 2;
       itemScene.add(n);
       o.nail = n;
     };
@@ -1082,7 +1111,7 @@
         for (let i = 0; i < at.count; i++) { const y = at.getY(i), x = at.getX(i); at.setZ(i, Math.sin(y * 5.2 + 0.6) * 0.045 * -y + x * x * 0.55 + Math.sin(x * 9 + y * 3) * 0.006); }
         cloth.computeVertexNormals();
         cloth.setAttribute("aX", new T.BufferAttribute(new Uint8Array(at.count * 4).fill(255).map((v, i) => (i % 4 === 1 ? 30 : v)), 4, true));
-        const face = mesh(cloth, lit({ map: iconFace(el.dataset.icon, ink, "#f6eadb"), side: T.DoubleSide, vertexColors: false }));
+        const face = mesh(cloth, lit({ weave: WASHI, map: iconFace(el.dataset.icon, ink, "#f6eadb"), side: T.DoubleSide, vertexColors: false }));
         const thread = mesh(new T.CylinderBufferGeometry(0.007, 0.007, 0.13, 6), ropeMat);
         face.position.y = -0.06; thread.position.y = 0.0;
         o.strip.add(face, thread);
