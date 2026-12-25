@@ -2052,8 +2052,11 @@
   }
 
   function pickTarget(c) {
-    const p = freePoint();
-    if (p) { c.tx = p.x; c.ty = p.y; return true; }
+    const w = pool();
+    for (let i = 0; i < 7; i++) {
+      const p = freePoint();
+      if (p && !(w && i < 6 && w.sea(p.x, p.y))) { c.tx = p.x; c.ty = p.y; return true; }
+    }
     c.tx = Math.random() < 0.5 ? rand(20, 60) : rand(Math.max(60, W - 60), Math.max(70, W - 20));
     c.ty = rand(floorTop() + 20, Math.max(floorTop() + 40, H - 30));
     return false;
@@ -2365,7 +2368,7 @@
   function wantSwim(c) {
     const w = pool();
     if (!w || floats(c) || critters.filter((o) => o.swim || o.state === "goSwim").length >= Math.max(3, Math.ceil(critters.length * 0.4))) return false;
-    for (let i = 0; i < 14; i++) {
+    for (let i = 0; i < 30; i++) {
       const q = w.some();
       if (!q) return false;
       const at = w.px(q[0], q[1]);
@@ -2436,7 +2439,7 @@
     if (food) { m.tx = food.g[0]; m.tz = food.g[1]; m.wait = 0.4; m.left = Math.max(m.left, 1);
       if (Math.hypot(m.x - m.tx, m.z - m.tz) < 0.75) { c.biteTimer -= dt; if (c.biteTimer <= 0) { c.biteTimer = 0.45; food.p.bites -= 1; c.mood = Math.max(c.mood, MOOD_EAT); spawnPuff(food.p.x, food.p.y - 10, TEX_HEART, 2, { size: 13 }); } }
     } else if (m.wait <= 0) {
-      for (let i = 0; i < 10; i++) { const q = w.some(); if (!q) break; const p = w.px(q[0], q[1]); if (p[0] < 30 || p[0] > W - 30 || p[1] > H - 24 || insideDock(p[0], p[1])) continue; m.tx = q[0]; m.tz = q[1]; break; }
+      for (let i = 0; i < 30; i++) { const q = w.some(); if (!q) break; if ((q[0] > 0) !== (m.x > 0)) continue; const p = w.px(q[0], q[1]); if (p[0] < 30 || p[0] > W - 30 || p[1] > H - 24 || insideDock(p[0], p[1])) continue; m.tx = q[0]; m.tz = q[1]; break; }
       m.wait = rand(2.2, 5);
     }
     if (m.left <= 0 && !food) { leaveWater(c); return; }
@@ -2461,7 +2464,7 @@
 
   function tips() { const s = stage(); return s && s.swings ? s.swings().filter((q) => q.x > 50 && q.x < W - 50 && q.y > 70 && !critters.some((o) => o.swing && o.swing.id === q.id)) : []; }
   function wantSwing(c, reach) {
-    if (floats(c) || critters.filter((o) => o.swing || o.state === "goSwing").length >= Math.max(1, Math.round(critters.length * 0.22))) return false;
+    if (floats(c) || critters.filter((o) => o.swing || o.state === "goSwing").length >= clamp(Math.round(critters.length * 0.15), 1, 2)) return false;
     const base = c.perch ? c.y : floorTop();
     const near = tips().filter((q) => (c.perch ? Math.hypot(q.x - c.x, q.y - c.y) < reach : base - q.y < reach && base - q.y > 20));
     if (!near.length) return false;
@@ -2472,7 +2475,7 @@
     return true;
   }
   function hopOn(c, id) {
-    c.swing = { id: id, t: 0, left: rand(4.5, 8), wild: Math.random() < 0.42, x: c.x, y: c.y, time: 0.62, on: false };
+    c.swing = { id: id, t: 0, left: rand(3.5, 6), wild: Math.random() < 0.35, x: c.x, y: c.y, time: 0.62, on: false };
     c.perch = c.leap = null; c.target = null; c.chewCard = null; c.path = null; c.pathGoal = null; c.state = "swing"; c.hop = 0; c.hopV = 0; c.slope = 0; c.turn = 0; c.fly = 0; c.ang = 0; c.av = 0;
     if (c.foe) endSquabble(c);
   }
@@ -2481,7 +2484,7 @@
     c.swing = null; c.swingCool = rand(24, 50);
     c.perch = { id: "none", u: 0, goal: 0 };
     jumpDown(c, clamp(v, -420, 420) || undefined);
-    c.y = Math.max(c.y, y); c.skip = null; c.vUp = 170;
+    c.y = Math.max(c.y, y); c.skip = null; c.vUp = 90; c.freed = c.born;
   }
   function swingStep(c, dt) {
     const s = stage(), g = c.swing, q = s && s.swing(g.id);
@@ -2498,17 +2501,26 @@
       if (g.t >= 1) { g.on = true; s.push(g.id, clamp((tx - g.x) * 0.9, -160, 160)); c.sqv = 2.4; spawnPuff(q.x, q.y, TEX_PETAL, 3, { size: 12, max: 0.8 }); c.mood = Math.max(c.mood, MOOD_PLAY); }
     } else {
       g.left -= dt;
-      if (g.wild) s.push(g.id, Math.sin(c.born * 21) * 62 + (Math.abs(q.a) > 0.22 ? -q.a * 30 : 0));
-      else if (Math.abs(q.a) < 0.62) s.push(g.id, (q.va >= 0 ? 1 : -1) * 5.4);
+      const ease = clamp(g.left / 1.2, 0, 1), beat = (c.born * 0.55) % 1;
+      if (g.wild) s.push(g.id, beat < 0.42 ? Math.sin(beat / 0.42 * 12.5664) * 9 * ease : 0);
+      else s.push(g.id, (q.va / (Math.abs(q.va) + 0.5)) * (Math.abs(q.a) < 0.44 ? 2.6 : 0.6) * ease);
       c.x = q.x; c.y = q.y + grip;
-      if (Math.random() < dt * 1.6) spawnPuff(c.x, c.y - grip * 0.6, Math.random() < 0.5 ? TEX_HEART : TEX_STAR, 1, { size: 12 });
-      const goal = g.wild ? Math.sin(c.born * 21 - 0.9) * 0.16 : q.a * 1.15 + clamp(q.va * 0.05, -0.35, 0.35);
-      c.av += ((goal - c.ang) * 120 - c.av * 13) * dt; c.ang += c.av * dt;
-      c.heading = angleLerp(c.heading, Math.PI + clamp(q.va * 0.10, -0.6, 0.6), Math.min(1, dt * 5));
-      if (g.left <= 0 && (g.wild || (Math.abs(q.a) < 0.35 && Math.abs(q.va) > 0.8) || g.left < -3)) { letGo(c, q); return; }
+      if (Math.random() < dt * 0.7) spawnPuff(c.x, c.y - grip * 0.6, Math.random() < 0.5 ? TEX_HEART : TEX_STAR, 1, { size: 12 });
+      const goal = q.a * 1.1 + clamp(q.va * 0.07, -0.25, 0.25);
+      c.av += ((goal - c.ang) * 46 - c.av * 9.5) * dt; c.ang += c.av * dt;
+      c.heading = angleLerp(c.heading, Math.PI + clamp(q.a * 0.5, -0.35, 0.35), Math.min(1, dt * 2.5));
+      if (g.left <= 0) { letGo(c, q); return; }
     }
     p.root.position.set(c.x, -c.y, 10200);
-    hangPose(c, dt, 0, grip, g.wild ? 0.9 : 0.35);
+    hangPose(c, dt, 0, grip, 0);
+    const t = c.born, lag = clamp(q.va * 0.10, -0.3, 0.3);
+    c.wingPhase -= dt * 31;
+    p.legs.forEach((L, i) => { L.pivot.rotation.x = L.base + (L.back ? 0.18 : -0.22) + Math.sin(t * 2.3 + i * 1.3) * 0.13 + lag * 0.5; if (L.knee) L.knee.rotation.x = L.bend * (L.back ? 0.5 : -0.7) * (0.35 + Math.sin(t * 2.3 + i * 1.3 + 0.7) * 0.15); });
+    p.wings.forEach((w, i) => { w.rotation.z = (i % 2 ? 1 : -1) * (0.22 + Math.sin(t * 2.6) * 0.10); });
+    p.tentacles.forEach((w, i) => { w.rotation.x = Math.sin(t * 1.9 + i) * 0.22; });
+    p.ears.forEach((e, i) => { e.rotation.x = Math.sin(t * 2 + i) * 0.05 + lag * 0.4; });
+    p.tail.rotation.set(0, Math.sin(t * 3) * 0.25 + lag, 0);
+    if (p.tail2) p.tail2.rotation.set(0, Math.sin(t * 3 - 0.9) * 0.3 + lag, 0);
     p.shadow.material.opacity = 0;
   }
 
@@ -2772,7 +2784,7 @@
   function dangle(c, dt) {
     c.mood = Math.max(0, c.mood - dt * MOOD_DECAY);
     if (c.foe) endSquabble(c);
-    c.perch = c.leap = null; c.swim = c.swing = null; c.rise = 0; c.slope = 0; c.vUp = 0;
+    c.perch = c.leap = null; c.swim = c.swing = null; c.freed = null; c.rise = 0; c.slope = 0; c.vUp = 0;
     c.size += (depthAt(c.home) - c.size) * Math.min(1, dt * 7);
     const go = 1 - Math.exp(-dt * 13);
     if (drag.moved) { c.grip += (c.parts.height * c.size * 0.80 * COS_TILT + c.parts.float * liftOf(c) - c.grip) * go; c.gripX -= c.gripX * go; }
@@ -2812,7 +2824,7 @@
         if (on && was <= on.y + 6 && feet >= on.y - 2) { c.turn = wrapTurn(c.ang); c.sqv = Math.min(5, -c.vUp * 0.005); settle(c, perches[i], on.d); return; }
       }
     }
-    if (c.vUp < 260 && !floats(c) && c.skip !== "swing") {
+    if (c.vUp < 260 && !floats(c) && !(c.born - c.freed < 4)) {
       const hy = c.y - c.air - c.parts.height * c.size * 0.8, hit = tips().find((q) => Math.hypot(q.x - c.x, q.y - hy) < 34);
       if (hit) { const vx = c.vx; hopOn(c, hit.id); c.y = hy + c.parts.height * c.size * 0.8; c.swing.y = c.y; c.swing.time = 0.09; const s = stage(); if (s) s.push(hit.id, clamp(vx * 0.35, -260, 260)); return; }
     }
@@ -3051,6 +3063,8 @@
     c.x = clamp(c.x, pen.l, Math.max(pen.l + 20, pen.r));
     c.y = clamp(c.y, floorTop(), Math.max(floorTop() + 10, pen.b));
 
+    const shore = pool();
+    if (shore && !floats(c) && shore.sea(c.x, c.y)) { c.y = Math.min(pen.b, c.y + 190 * dt); c.vy = Math.max(c.vy, 60); if (shore.sea(c.tx, c.ty)) pickTarget(c); }
     c.stuckTimer += dt;
     if (c.stuckTimer >= 1.6) {
       if (gas > 0 && Math.hypot(c.x - c.lastX, c.y - c.lastY) < 12) {

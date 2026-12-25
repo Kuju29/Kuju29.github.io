@@ -295,7 +295,7 @@
           float fib=vn(vec2(atan(vP.x*31.,vP.z*29.)*8.,vP.y*3.))*.5+vn(vP.xy*vec2(90.,7.))*.5; base*=.70+.55*fib; float r=fract(vP.y/.26); base*=1.-.45*(smoothstep(.06,.015,r)+smoothstep(.96,.99,r));
         } else if(kind<6.5 && kind>5.5){
           float f=fbm(tp*3.1); vec3 st=texture2D(uStone,tp*.85).rgb; base*=(.6+f*.9)*(.04+st.b*2.); n=normalize(n+(vec3(vn(tp*9.),vn(tp*9.+5.),vn(tp*9.+9.))-.5)*.22); n=relief(n,vP,tp,(st.rg*2.-1.)*1.7);
-          base=mix(base,vec3(.095,.140,.055)*(.6+f),smoothstep(.30,.75,n.y*.75+f*.65-.35)*.85); if(vP.x>-16.&&vP.x<-4.&&vP.z>-1.&&vP.z<11.){ float wl=smoothstep(.13,.03,vP.y+vn(vP.xz*7.)*.05); base*=1.-wl*.55; gloss=mix(gloss,1.,wl); }
+          base=mix(base,vec3(.095,.140,.055)*(.6+f),smoothstep(.30,.75,n.y*.75+f*.65-.35)*.85); if(vP.z>-1.&&vP.z<11.&&((vP.x>-16.&&vP.x<-4.)||(vP.x>5.&&vP.x<15.5&&vP.z>3.6))){ float wl=smoothstep(.13,.03,vP.y+vn(vP.xz*7.)*.05); base*=1.-wl*.55; gloss=mix(gloss,1.,wl); }
         }
         float sh=shade(vP+n*.05);
         float nl=max(dot(n,uSun),0.);
@@ -426,16 +426,16 @@
     [U.uSignA, U.uSignB].forEach((u, i) => { const s = pack.meta.signs[lang + i]; u.value.set(s[0], s[1], s[2], wide ? 1 : 0); });
   }
 
-  const KOI = 7, DROPS = 14;
+  const KOI = 11, DROPS = 14;
   const koi = [], drops = [];
   const smin = (a, b, k) => { const h = clamp(0.5 + 0.5 * (b - a) / k, 0, 1); return mix(b, a, h) - k * h * (1 - h); };
   function pondAt(x, z) {
     const ell = (cx, cz, rx, rz) => (Math.hypot((x - cx) / rx, (z - cz) / rz) - 1) * Math.min(rx, rz);
     let d = smin(smin(ell(-7.9, 2.35, 2.35, 1.75), ell(-11.3, 6.7, 3.3, 2.5), 0.9), ell(-11.1, 3.7, 1.6, 1.7), 0.9);
-    d += 0.09 * Math.sin(x * 1.9 + z * 1.1) + 0.07 * Math.sin(z * 2.7 - x * 0.8);
-    return -smin(-d, Math.hypot(x + 9.75, z - 4.25) - 0.80, 0.35);
+    const w = 0.09 * Math.sin(x * 1.9 + z * 1.1) + 0.07 * Math.sin(z * 2.7 - x * 0.8);
+    return Math.min(-smin(-d - w, Math.hypot(x + 9.75, z - 4.25) - 0.80, 0.35), smin(ell(8.5, 6.0, 2.35, 1.6), ell(11.9, 7.8, 2.4, 1.9), 0.9) + w);
   }
-  const PADS = [[-9.15, 1.75, 0.30], [-9.62, 2.05, 0.21], [-8.78, 1.42, 0.19], [-12.7, 6.5, 0.36], [-12.15, 6.95, 0.25], [-13.2, 6.95, 0.28], [-12.95, 5.95, 0.20], [-10.6, 8.1, 0.32], [-10.05, 7.75, 0.22], [-6.25, 2.75, 0.24], [-6.62, 3.12, 0.17], [-11.0, 3.0, 0.22]];
+  const PADS = [[-9.15, 1.75, 0.30], [-9.62, 2.05, 0.21], [-8.78, 1.42, 0.19], [-12.7, 6.5, 0.36], [-12.15, 6.95, 0.25], [-13.2, 6.95, 0.28], [-12.95, 5.95, 0.20], [-10.6, 8.1, 0.32], [-10.05, 7.75, 0.22], [-6.25, 2.75, 0.24], [-6.62, 3.12, 0.17], [-11.0, 3.0, 0.22], [9.3, 5.35, 0.31], [9.85, 5.62, 0.20], [8.75, 5.05, 0.18], [12.9, 7.2, 0.34], [12.4, 6.75, 0.22], [7.0, 6.35, 0.23]];
   function drop(x, z, amp) {
     let i = 0;
     drops.forEach((d, k) => { if (d.w * Math.exp(-d.z) < drops[i].w * Math.exp(-drops[i].z)) i = k; });
@@ -509,13 +509,13 @@
     scene.add(stream);
   }
   const POND = `
-    uniform sampler2D uPebble; uniform vec4 uKoi[KOI]; uniform vec4 uDrop[DROPS]; uniform vec3 uPads[12];
+    uniform sampler2D uPebble; uniform vec4 uKoi[KOI]; uniform vec4 uDrop[DROPS]; uniform vec3 uPads[18];
     float smin(float a, float b, float k){ float h=clamp(.5+.5*(b-a)/k,0.,1.); return mix(b,a,h)-k*h*(1.-h); }
     float ell(vec2 p, vec4 e){ return (length((p-e.xy)/e.zw)-1.)*min(e.z,e.w); }
     float pondAt(vec2 p){
       float d=smin(smin(ell(p,vec4(-7.9,2.35,2.35,1.75)),ell(p,vec4(-11.3,6.7,3.3,2.5)),.9),ell(p,vec4(-11.1,3.7,1.6,1.7)),.9);
-      d+=.09*sin(p.x*1.9+p.y*1.1)+.07*sin(p.y*2.7-p.x*.8);
-      return -smin(-d,length(p-vec2(-9.75,4.25))-.80,.35);
+      float w=.09*sin(p.x*1.9+p.y*1.1)+.07*sin(p.y*2.7-p.x*.8);
+      return min(-smin(-d-w,length(p-vec2(-9.75,4.25))-.80,.35),smin(ell(p,vec4(8.5,6.,2.35,1.6)),ell(p,vec4(11.9,7.8,2.4,1.9)),.9)+w);
     }
     vec2 stir(vec2 p){
       vec2 g=vec2(0.);
@@ -542,7 +542,7 @@
   function buildGround() {
     const reflect = new T.WebGLRenderTarget(4, 4, { type: T.HalfFloatType });
     for (let i = 0; i < DROPS; i++) drops.push(new T.Vector4(0, 0, 9, 0));
-    [[-8.6, 2.6], [-7.2, 2.2], [-7.6, 3.2], [-11, 5.6], [-12.4, 7.4], [-10.4, 7.2], [-6.9, 1.6]].forEach((q, i) => koi.push({ at: new T.Vector4(q[0], q[1], i * 1.7, i), h: i * 1.7, tx: q[0], tz: q[1], wait: 0, rush: 0, swim: i }));
+    [[-8.6, 2.6], [-7.2, 2.2], [-7.6, 3.2], [-11, 5.6], [-12.4, 7.4], [-10.4, 7.2], [-6.9, 1.6], [8.2, 6.2], [9.4, 6.4], [11.6, 7.6], [12.6, 8.4]].forEach((q, i) => koi.push({ at: new T.Vector4(q[0], q[1], i * 1.7, i), h: i * 1.7, tx: q[0], tz: q[1], wait: 0, rush: 0, swim: i }));
     const g = new T.PlaneBufferGeometry(1400, 1400).rotateX(-Math.PI / 2);
     groundMat = material(
       `varying vec3 vP; varying vec4 vS; void main(){ vP=position; vS=projectionMatrix*viewMatrix*vec4(position,1.); gl_Position=vS; }`,
@@ -557,7 +557,7 @@
         float water=max(1.-smoothstep(-5.64,-5.60,p.y),0.)*(1.-smoothstep(-6.52,-6.48,p.x)); water=max(water,1.-smoothstep(-20.04,-20.,p.y));
         vec2 rough=vec2(0.); vec2 dist; vec3 base; float ref; vec3 glow=vec3(0.); vec3 live=vec3(0.); float over=0.;
         float far=1./(1.+d*.05), pool=0., pad=0.; vec2 ring=vec2(0.);
-        if(p.x>-16.&&p.x<-4.&&p.y>-1.&&p.y<11.) pool=pondAt(p);
+        if(p.y>-1.&&p.y<11.&&((p.x>-16.&&p.x<-4.)||(p.x>5.&&p.x<15.5))) pool=pondAt(p);
         if(pool<0.){
           ring=stir(p); vec2 w=p*2.1; float t=uTime*.45; vec2 g=(vec2(fbm(w+vec2(t,-t*.6)),fbm(w*1.2+vec2(7.-t*.7,t)))-.47)*.55+ring;
           float deep=.10+.52*smoothstep(0.,-1.2,pool); vec2 look=V.xz/max(V.y,.46); vec2 b=p-look*deep*.72+g*.09;
@@ -569,7 +569,7 @@
           for(int i=0;i<KOI;i++){ vec4 f=koiAt(fp,i,uKoi[i]); base=mix(base,f.rgb*vec3(.80,.95,.92),f.a*.93); }
           base*=1.6; ref=.05+.52*pow(1.-max(V.y,0.),2.6); dist=g*vec2(.030,.060)*far*1.6; rough=g*.35;
           float rim=smoothstep(-.16,-.01,pool); base*=1.-rim*.55; ref*=1.-rim*.5;
-          for(int i=0;i<12;i++){ vec3 l=uPads[i]; vec2 o=p-l.xy-g*.02; float r=length(o)/l.z; if(r>1.1) continue; float a=atan(o.y,o.x)-float(i)*2.4; a=atan(sin(a),cos(a)); float in_=smoothstep(1.,.94,r+.03*sin(a*9.+float(i)))*(1.-smoothstep(.02,-.02,abs(a)-.24*smoothstep(.05,.9,r)));
+          for(int i=0;i<18;i++){ vec3 l=uPads[i]; vec2 o=p-l.xy-g*.02; float r=length(o)/l.z; if(r>1.1) continue; float a=atan(o.y,o.x)-float(i)*2.4; a=atan(sin(a),cos(a)); float in_=smoothstep(1.,.94,r+.03*sin(a*9.+float(i)))*(1.-smoothstep(.02,-.02,abs(a)-.24*smoothstep(.05,.9,r)));
             vec3 leaf=mix(vec3(.050,.155,.045),vec3(.115,.260,.070),h21(l.xy))*(.75+.35*r)*(1.+.22*smoothstep(.86,1.,abs(sin(a*7.)))*(1.-r)); leaf=mix(leaf,vec3(.20,.13,.07),smoothstep(.90,.98,r)*.5);
             base=mix(base,leaf*1.35,in_); pad=max(pad,in_); }
           ref*=1.-pad*.88; rough*=1.-pad*.7;
@@ -1401,7 +1401,8 @@
         return;
       }
       const pivot = tip.y, len = o.len * zf;
-      const L = o.len + b.h * 0.6, g = 5200;
+      o.heavy = (o.heavy || 0) + ((o.rider > 0 ? 1 : 0) - (o.heavy || 0)) * Math.min(1, dt * 3);
+      const L = o.len + b.h * 0.6, g = 5200 * (1 - 0.45 * o.heavy);
       o.link.style.transform = "translate(" + (cx - b.x).toFixed(1) + "px," + (head - top).toFixed(1) + "px) scale(" + zf.toFixed(3) + ")";
       if (on) label(o, cx, head + b.h * zf, zf);
       if (!calm) {
@@ -1410,6 +1411,7 @@
         const wind = Math.sin(t * 0.8 + o.seed) * 0.10 + Math.sin(t * 1.9 + o.seed * 3) * 0.05;
         o.va += (-(g / L) * Math.sin(o.a) + push + wind + (o.load || 0) - o.va * 1.15) * dt;
         o.load = 0;
+        if (o.rider > 0) o.rider -= dt;
         o.vf += (-(g / L) * Math.sin(o.f) + pull - scrollV * 0.0011 - o.vf * 1.3) * dt;
         const face = on ? clamp(dxm / b.w, -0.5, 0.5) * 0.7 : Math.sin(t * 0.45 + o.seed) * 0.10 + clamp(mouse.vx, -2000, 2000) * near * 0.0006;
         o.vw += ((face - o.w) * 26 - o.vw * 4.2) * dt;
@@ -1434,7 +1436,7 @@
       if (o.strip) {
         o.sv = (o.sv || 0) + (-(o.sa || 0) * 34 - o.va * 6 + Math.sin(t * 2.4 + o.seed) * 0.8 - (o.sv || 0) * 1.6) * dt * (calm ? 0 : 1);
         o.sa = clamp((o.sa || 0) + o.sv * dt, -0.8, 0.8);
-        if (o.rider > 0) { o.rider -= dt; o.sv = 0; o.sa *= Math.exp(-dt * 16); }
+        if (o.rider > 0) { o.sv = 0; o.sa *= Math.exp(-dt * 16); }
         o.strip.rotation.z = o.sa;
         o.strip.rotation.y = o.w * 0.6;
       }
@@ -1595,8 +1597,9 @@
       find: (x, y) => { const g = under(x, y); return g ? [g.x, g.z] : null; },
       px: (x, z) => { const q = project(V3(x, 0, z)); return [q.x, q.y]; },
       well: (x, z) => -pondAt(x, z),
+      sea: (x, y) => { const g = under(x, y); return !g || g.z < -19.5 || (g.z < -5.2 && g.x < -6.1); },
       drop: drop,
-      some: () => { for (let i = 0; i < 24; i++) { const x = -14.8 + Math.random() * 9.6, z = 0.5 + Math.random() * 9; if (pondAt(x, z) < -0.62) return [x, z]; } return null; }
+      some: () => { for (let i = 0; i < 24; i++) { const right = Math.random() < 0.45, x = right ? 6.2 + Math.random() * 8 : -14.8 + Math.random() * 9.6, z = right ? 4.4 + Math.random() * 5.4 : 0.5 + Math.random() * 9; if (pondAt(x, z) < -0.62) return [x, z]; } return null; }
     },
     swings: () => items.map((o, i) => ({ o: o, i: i })).filter((q) => q.o.knot && q.o.hold.visible && q.o.box && !q.o.grab).map((q) => Object.assign(hangTip(q.o), { id: q.i, kind: q.o.kind })),
     swing: (id) => { const o = items[id]; return o && o.knot && o.hold.visible && !o.grab ? hangTip(o) : null; },
