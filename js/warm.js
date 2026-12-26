@@ -16,11 +16,13 @@ window.KUJU_WARM = function (renderer, draw) {
     for (const k in swap) delete gl[k];
     renderer.renderBufferDirect = direct;
   }
-  const from = performance.now();
+  let moved = performance.now(), left = programs.length;
   return new Promise((done) => {
     const look = () => {
-      const late = performance.now() - from > 20000;
-      if (!late && !gl.isContextLost() && programs.some((p) => !gl.getProgramParameter(p, ext.COMPLETION_STATUS_KHR))) return void setTimeout(look, 30);
+      gl.flush();
+      const now = performance.now(), still = gl.isContextLost() ? 0 : programs.filter((p) => !gl.getProgramParameter(p, ext.COMPLETION_STATUS_KHR)).length;
+      if (still < left) { left = still; moved = now; }
+      if (still && now - moved < 1500) return void setTimeout(look, 30);
       programs.forEach((p) => gl.getProgramParameter(p, gl.LINK_STATUS));
       materials.forEach((m) => m.dispose());
       programs.forEach((p) => gl.deleteProgram(p));
