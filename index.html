@@ -16,7 +16,8 @@
 <meta name="twitter:card" content="summary_large_image">
 <script>
 (function(){var t=null;try{t=localStorage.getItem("kuju_theme")}catch(e){}
-document.documentElement.dataset.theme=t||(matchMedia("(prefers-color-scheme: light)").matches?"light":"dark")})();
+document.documentElement.dataset.theme=t||(matchMedia("(prefers-color-scheme: light)").matches?"light":"dark");
+var l=document.createElement("link");l.rel="preload";l.as="script";l.href="js/art/"+(document.documentElement.dataset.theme==="light"?"day":"night")+".js";document.head.appendChild(l)})();
 </script>
 <link rel="stylesheet" href="css/style.css">
 </head>
@@ -24,6 +25,7 @@ document.documentElement.dataset.theme=t||(matchMedia("(prefers-color-scheme: li
 
 <div class="backdrop" aria-hidden="true"></div>
 <canvas id="scene" aria-hidden="true"></canvas>
+<div class="boot" id="boot" role="status" hidden><b></b><span data-t="boot">Setting up the 3D scene</span></div>
 
 <main class="stage">
 
@@ -93,7 +95,6 @@ document.documentElement.dataset.theme=t||(matchMedia("(prefers-color-scheme: li
 <script src="js/counter.js" defer></script>
 <script src="js/vendor-three.min.js" defer></script>
 <script src="js/models.js" defer></script>
-<script src="js/art.js" defer></script>
 <script src="js/warm.js" defer></script>
 <script src="js/scene.js" defer></script>
 <script src="js/critters.js" defer></script>

@@ -187,6 +187,26 @@
     if (e.key === "Escape" && sheet.classList.contains("open")) showDonate(false);
   });
 
+  const WEIGHT = { "vendor-three.min.js": 0.06, "models.js": 0.46, "scene.js": 0.03, "critters.js": 0.03 };
+  let boot = 0;
+  window.KUJU_BOOT = (v) => {
+    if (v <= boot) return;
+    boot = v;
+    document.documentElement.style.setProperty("--boot", v.toFixed(3));
+  };
+  if (window.PerformanceObserver && (PerformanceObserver.supportedEntryTypes || []).includes("resource")) {
+    let got = 0.04;
+    new PerformanceObserver((list) => list.getEntries().forEach((e) => {
+      const name = e.name.split("/").pop().split("?")[0];
+      if (!WEIGHT[name]) return;
+      got += WEIGHT[name];
+      WEIGHT[name] = 0;
+      window.KUJU_BOOT(got);
+    })).observe({ type: "resource", buffered: true });
+  }
+  window.KUJU_BOOT(0.04);
+  $("#boot").hidden = false;
+
   $("#year").textContent = new Date().getFullYear();
   applyTheme();
   render();

@@ -8,6 +8,7 @@ const I18N = {
     social: "Where to find me",
     works: "Stuff I've made",
     donate: "Ways to chip in",
+    boot: "Setting up the 3D scene",
 
     qrTitle: "PromptPay (Thailand)",
     qrNote: "Scan with MyMo or any Thai banking app.",
@@ -33,6 +34,7 @@ const I18N = {
     social: "ช่องทางติดตาม",
     works: "ผลงาน KuJu",
     donate: "ช่องทางสนับสนุน",
+    boot: "กำลังเตรียมฉาก 3D",
 
     qrTitle: "พร้อมเพย์",
     qrNote: "สแกนด้วย MyMo หรือแอปธนาคารไหนก็ได้",

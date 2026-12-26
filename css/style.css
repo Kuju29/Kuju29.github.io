@@ -47,8 +47,15 @@ h3{font-size:17px;font-weight:600;margin:0}
 :focus-visible{outline:3px solid var(--accent);outline-offset:4px;border-radius:8px}
 ::selection{background:var(--accent);color:var(--on-accent)}
 
-.backdrop{position:fixed;inset:0;z-index:-2;background:var(--bg) url("../assets/sakura-bg.webp") center/cover no-repeat}
-html[data-theme="light"] .backdrop{background-image:url("../assets/sakura-day.webp")}
+.backdrop{position:fixed;inset:0;z-index:-2;background:radial-gradient(58% 44% at 68% 38%,rgba(226,112,168,.24),transparent 72%),linear-gradient(180deg,#0a1130 0%,#1b1946 46%,#2b2149 72%,#16261f 100%)}
+html[data-theme="light"] .backdrop{background:radial-gradient(58% 44% at 68% 38%,rgba(255,138,184,.50),transparent 72%),linear-gradient(180deg,#8cc1ee 0%,#cbe4f6 46%,#f7dce5 72%,#bcd9a6 100%)}
+.flat .backdrop{background:var(--bg) url("../assets/sakura-bg.webp") center/cover no-repeat}
+html[data-theme="light"].flat .backdrop{background:var(--bg) url("../assets/sakura-day.webp") center/cover no-repeat}
+.boot{position:fixed;left:0;right:0;top:0;z-index:80;height:3px;pointer-events:none;transition:opacity .5s}
+.boot b{display:block;height:100%;width:calc(var(--boot,0)*100%);background:var(--accent);border-radius:0 3px 3px 0;box-shadow:0 0 10px var(--accent);transition:width .4s ease}
+.boot span{position:absolute;left:50%;top:16px;transform:translateX(-50%);padding:7px 15px;border-radius:999px;background:var(--card);border:1px solid var(--card-brd);color:var(--fg);font:600 13px/1 "Anuphan",sans-serif;white-space:nowrap}
+.live .boot,.flat .boot{opacity:0}
+@media (max-width:900px){.boot span{display:none}}
 #scene{position:fixed;left:0;top:0;width:100%;height:100vh;height:100lvh;z-index:-1;opacity:0;transition:opacity .9s ease}
 .live #scene{opacity:1}
 
@@ -117,7 +124,7 @@ html:not(.staged) .emas .item:last-child .text>span{left:auto;right:0;transform:
 html:not(.staged) .emas .item:last-child:hover .text>span,html:not(.staged) .emas .item:last-child:focus-visible .text>span{transform:none}
 .grabbing .play .text>span,.live.grabbing .play .text{opacity:0!important}
 
-html:not(.live):not(.flat) .play{opacity:0}
+html:not(.live):not(.flat) .play{opacity:0;visibility:hidden}
 .play{transition:opacity .6s ease}
 .staged .play{position:absolute;grid-area:auto!important;inset:0;margin:0;display:block;pointer-events:none}
 .staged .group,.staged .bells,.staged .emas{display:block;position:static;width:auto;margin:0}
