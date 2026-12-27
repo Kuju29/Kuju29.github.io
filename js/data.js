@@ -88,10 +88,9 @@ const DATA = {
     downloadName: "kuju-promptpay.png"
   },
 
-  analytics: {
-    goatcounter: {
-      code: "plan291037",
-      showCounter: true
-    }
+  visits: {
+    project: "kuju29",
+    name: "kuju29",
+    start: 8
   }
 };
