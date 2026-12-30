@@ -222,20 +222,24 @@ footer{grid-column:1/-1;grid-row:4;justify-self:end;font-size:13.5px;padding:10p
   background:var(--card);border:1px solid var(--card-brd);border-radius:20px;
   backdrop-filter:blur(20px) saturate(1.3);-webkit-backdrop-filter:blur(20px) saturate(1.3);
   box-shadow:var(--shadow);padding:16px;color:var(--fg);
-  animation:critterIn .22s cubic-bezier(.2,.9,.25,1) both;
+  animation:critterIn .22s cubic-bezier(.2,.9,.25,1) backwards;
 }
 @keyframes critterIn{from{opacity:0;transform:translateY(10px) scale(.96)}to{opacity:1;transform:none}}
-.critter-head{display:flex;align-items:center;justify-content:space-between;gap:10px;margin-bottom:4px}
-.critter-title{font-size:15px;font-weight:700;letter-spacing:-.01em}
+.critter-head{display:flex;align-items:center;justify-content:space-between;gap:6px;margin-bottom:10px}
+.critter-tabs{display:flex;gap:2px;flex:1;padding:3px;border-radius:999px;background:var(--tile)}
+.critter-tab{flex:1;border:0;background:none;color:var(--muted);font:inherit;font-size:13px;font-weight:700;line-height:1.2;padding:8px 6px;border-radius:999px;cursor:pointer;transition:color .15s,background .15s}
+.critter-tab:hover{color:var(--fg)}
+.critter-tab[aria-selected=true]{background:var(--accent);color:var(--on-accent)}
+.critter-tab:focus-visible{outline:2px solid var(--ring);outline-offset:1px;border-radius:999px}
 .critter-x{
   background:none;border:none;color:var(--muted);font:inherit;font-size:14px;
-  cursor:pointer;padding:4px 6px;border-radius:8px;line-height:1;
+  cursor:pointer;width:36px;height:36px;flex:none;border-radius:50%;line-height:1;
 }
 .critter-x:hover{color:var(--fg);background:rgba(255,255,255,.08)}
 .critter-hint{margin:0 0 12px;font-size:12px;line-height:1.5;color:var(--muted)}
 .critter-error{margin:0;font-size:12.5px;line-height:1.55;color:var(--muted)}
 .critter-grid{
-  display:grid;grid-template-columns:repeat(4,1fr);gap:6px;
+  display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:6px;
   max-height:min(46vh,300px);overflow-y:auto;padding-right:4px;margin-bottom:12px;
   scrollbar-width:thin;
 }
@@ -244,7 +248,7 @@ footer{grid-column:1/-1;grid-row:4;justify-self:end;font-size:13.5px;padding:10p
 .critter-pick{
   display:flex;flex-direction:column;align-items:center;justify-content:center;gap:3px;
   background:var(--tile);border:1px solid var(--card-brd);border-radius:13px;
-  padding:8px 3px 7px;cursor:pointer;color:var(--fg);font:inherit;
+  padding:8px 3px 7px;cursor:grab;color:var(--fg);font:inherit;touch-action:pan-y;user-select:none;-webkit-user-select:none;-webkit-touch-callout:none;align-self:start;
   transition:transform .15s cubic-bezier(.2,.8,.2,1),border-color .2s,background .2s;
 }
 .critter-pick:hover{transform:translateY(-2px);border-color:var(--ring)}
@@ -252,9 +256,12 @@ footer{grid-column:1/-1;grid-row:4;justify-self:end;font-size:13.5px;padding:10p
 .critter-pick:focus-visible{outline:2px solid #ff9dc6;outline-offset:2px}
 .pic{display:block;width:48px;aspect-ratio:1;background:url(../assets/animals.webp) 0 0/1000% 600%}
 .critter-bowl .pic{width:78%}
-.critter-treat-ghost .pic{width:56px}
+.critter-ghost .pic{width:74px}
+.critter-pick.is-dragging{opacity:.45;cursor:grabbing}
+.critter-dock.is-carrying .critter-panel{opacity:.55;transition:opacity .15s}
+.critter-bowl.is-on{outline:3px solid var(--accent);outline-offset:3px}
 .critter-pick .n{
-  font-size:9.5px;font-weight:600;color:var(--muted);line-height:1.2;text-align:center;
+  font-size:11px;font-weight:600;color:var(--muted);line-height:1.2;text-align:center;
   max-width:100%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;
 }
 .critter-pick.pop{animation:pickPop .26s ease}
@@ -271,7 +278,7 @@ footer{grid-column:1/-1;grid-row:4;justify-self:end;font-size:13.5px;padding:10p
 .critter-count{margin-left:auto;font-size:11px;color:var(--muted);font-weight:600;white-space:nowrap}
 @media (max-width:620px){
   .critter-panel{width:100%}
-  .critter-grid{grid-template-columns:repeat(5,1fr);max-height:38vh}
+  .critter-grid{grid-template-columns:repeat(5,minmax(0,1fr));max-height:38vh}
 }
 .critter-row{display:flex;align-items:center;gap:8px}
 .critter-bowl{
@@ -287,15 +294,7 @@ footer{grid-column:1/-1;grid-row:4;justify-self:end;font-size:13.5px;padding:10p
 .critter-bowl:hover{transform:translateY(-2px) scale(1.06)}
 .critter-bowl.is-dragging{cursor:grabbing;transform:scale(.92)}
 .critter-bowl[hidden]{display:none}
-.critter-treat-ghost{
-  position:fixed;z-index:70;pointer-events:none;
-  transform:translate(-50%,-50%) rotate(-8deg);
-  font-size:30px;line-height:1;
-  filter:drop-shadow(0 6px 10px rgba(0,0,0,.45));
-  animation:treatWobble .6s ease-in-out infinite alternate;
-}
-@keyframes treatWobble{from{transform:translate(-50%,-50%) rotate(-10deg) scale(1)}
-                       to{transform:translate(-50%,-50%) rotate(10deg) scale(1.08)}}
+.critter-ghost{position:fixed;z-index:80;pointer-events:none;transform:translate(-50%,-42%);filter:drop-shadow(0 8px 12px rgba(0,0,0,.45))}
 .section.critter-chewed{animation:chewShake .34s ease}
 @keyframes chewShake{
   0%,100%{transform:none}
@@ -355,4 +354,4 @@ html:not(.live) .view,.sheet .view{display:none}
 .turning,.turning *{cursor:grabbing!important;user-select:none}
 .live .stage,.live .play .item{touch-action:none}
 @media (max-width:900px){.view{bottom:130px;right:12px}.view button{width:42px;height:42px}}
-@media (max-width:900px){.critter-dock.open{z-index:74}}
+@media (max-width:900px){.critter-dock.open{z-index:74}.critter-dock.is-carrying .critter-panel{opacity:0;pointer-events:none}.critter-pick .n{font-size:10px}.critter-tab{min-height:42px;font-size:14px}.critter-x{width:42px;height:42px}}
